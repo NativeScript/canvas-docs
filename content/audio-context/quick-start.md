@@ -41,3 +41,4 @@ setTimeout(async () => {
 - [Decode and Play Audio](/audio-context/guides/decode-and-play)
 - [Media Element Source](/audio-context/guides/media-element-source)
 - [Offline Rendering](/audio-context/guides/offline-rendering)
+- [AudioWorklet](/audio-context/guides/audio-worklet)

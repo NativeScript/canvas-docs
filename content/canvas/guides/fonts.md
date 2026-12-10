@@ -60,3 +60,18 @@ ctx.font = '700 20px Inter';
 ## Descriptors
 
 `new FontFace(family, source, descriptors)` accepts `style`, `weight`, `stretch`, `display`, `unicodeRange`, `featureSettings`, `variationSettings`, `ascentOverride`, `descentOverride` and `lineGapOverride`.
+
+## Generic families on Windows
+
+DirectWrite has no fonts named after the CSS generic families. Since 3.0.11, the 2D context maps them to the fonts Chrome uses on Windows:
+
+| Generic family | Font |
+| --- | --- |
+| `serif`, `ui-serif` | Times New Roman |
+| `sans-serif`, `ui-sans-serif` | Arial |
+| `monospace`, `ui-monospace` | Consolas |
+| `cursive` | Comic Sans MS |
+| `fantasy` | Impact |
+| `system-ui` | Segoe UI |
+
+Times New Roman also ends every family list, so text in a family that isn't installed falls back to it, as in Chrome. Before 3.0.11, such text was drawn in the last web font the app had registered.

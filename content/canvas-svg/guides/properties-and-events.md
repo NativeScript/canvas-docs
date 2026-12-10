@@ -41,6 +41,8 @@ view.on('contextLost', () => console.log('now drawing on the CPU'));
 
 `Svg.fromSrc` (async) and `Svg.fromSrcSync` return an `SvgData` with `width`, `height` and premultiplied RGBA `data`.
 
+On Android, since 3.0.25, `fromSrc` rejects when the source can't be loaded or rasterized, instead of resolving with empty data.
+
 ```ts
 import { Svg } from '@nativescript/canvas-svg';
 

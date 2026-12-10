@@ -1,9 +1,9 @@
 ---
 title: '@nativescript/canvas-gamepad'
-description: The web Gamepad API (navigator.getGamepads, gamepadconnected and gamepaddisconnected) for game controllers on iOS, Android, Windows and Linux.
+description: The web Gamepad API (navigator.getGamepads, gamepadconnected and gamepaddisconnected) for game controllers on iOS, Android, Windows, Xbox and Linux.
 ---
 
-# @nativescript/canvas-gamepad
+# @nativescript/<wbr>canvas-gamepad
 
 Game controller input through the web [Gamepad API](https://developer.mozilla.org/en-US/docs/Web/API/Gamepad_API): `navigator.getGamepads()`, plus the `gamepadconnected` and `gamepaddisconnected` events. Code written for the browser runs without changes.
 
@@ -239,9 +239,10 @@ export function onUnloaded() {
 | iOS, tvOS, visionOS | GameController (`GCExtendedGamepad`) | The package sets `valueChangedHandler` on each controller, replacing any handler your own code set. |
 | Android | Gamepad and joystick `KeyEvent` / `MotionEvent` | Input from connected controllers is consumed at the activity window, so B no longer triggers Back while the API is in use. |
 | Windows | `Windows.Gaming.Input.Gamepad` | 16 buttons: there is no Guide button. |
+| Xbox | `Windows.Gaming.Input.Gamepad`, as on Windows | Since 3.0.24. |
 | Linux | evdev, through [gilrs](https://gitlab.com/gilrs-project/gilrs) and SDL's controller database | The app needs read access to `/dev/input/event*`. Desktop sessions normally grant it for gamepads; otherwise add the user to the `input` group or add a udev rule. |
 
-On tvOS the Siri Remote is not a gamepad. It keeps sending `keydown` and `keyup` events, as described in [Events and Input](/canvas/events#keyboard-and-tvos-remote).
+On tvOS the Siri Remote is not a gamepad. It keeps sending `keydown` and `keyup` events, as described in [Events and Input](/canvas/events#tvos-remote).
 
 ## Differences from browsers
 

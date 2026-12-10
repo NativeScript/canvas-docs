@@ -46,7 +46,7 @@ const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer
 | Attribute | Default | Applies to |
 | --- | --- | --- |
 | `alpha` | `true` | all |
-| `antialias` | `true` | WebGL |
+| `antialias` | `true` | WebGL. Honoured on Android since 3.0.25: `false` gets no multisampling. |
 | `depth` | `true` | WebGL |
 | `stencil` | `false` | WebGL |
 | `premultipliedAlpha` | `true` | WebGL |
@@ -55,7 +55,7 @@ const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer
 | `failIfMajorPerformanceCaveat` | `false` | WebGL |
 | `desynchronized` | `false` | 2D, WebGL |
 | `willReadFrequently` | `false` | 2D. See [Performance](/canvas/performance#reading-pixels-back). |
-| `threaded` | `true` (Android, iOS, Windows) | 2D, WebGL. A NativeScript extra. See [Threaded rendering](/canvas/performance#threaded-rendering). |
+| `threaded` | `true` (Android, iOS, Windows, Linux) | 2D, WebGL. A NativeScript extra. Linux since 3.0.27. See [Threaded rendering](/canvas/performance#threaded-rendering). |
 
 ## 2D backends
 
@@ -63,12 +63,12 @@ The 2D context is drawn by Skia on the GPU:
 
 | Platform | Default | Fallback |
 | --- | --- | --- |
-| iOS, tvOS, visionOS | Metal | GL, if you set `Canvas.forceGL = true` before `getContext` (not on visionOS) |
+| iOS, tvOS, visionOS, Mac Catalyst | Metal | GL, if you set `Canvas.forceGL = true` before `getContext` (not on visionOS or Mac Catalyst) |
 | Android | Vulkan (API 24+ with a supported driver) | GL |
 | Windows | Direct3D 12 | CPU |
 | Linux | GL (EGL) | |
 
-`willReadFrequently: true` switches that canvas to a CPU raster surface instead.
+`willReadFrequently: true` switches that canvas to a CPU raster surface instead. Since 3.0.25, so does a `Canvas` smaller than 128x129 pixels, unless you set `Canvas.accelerateSmallCanvases = true`. See [Small 2D canvases](/canvas/performance#small-2d-canvases).
 
 ## Canvases without a view
 

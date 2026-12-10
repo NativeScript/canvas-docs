@@ -30,7 +30,7 @@ npm install -D @nativescript/ios@~9.1 @nativescript/android@~9.1
 
 ## New in 3.0
 
-- [tvOS support](/canvas/installation#platform-support), with Siri Remote presses delivered as [keyboard events](/canvas/events#keyboard-and-tvos-remote).
+- [tvOS support](/canvas/installation#platform-support), with Siri Remote presses delivered as [keyboard events](/canvas/events#tvos-remote).
 - [Windows and Linux support](/canvas/installation#platform-support).
 - [Threaded rendering](/canvas/performance#threaded-rendering): 2D and WebGL do their GPU work off the UI thread by default on Android, iOS and Windows.
 - [`OffscreenCanvas`](/canvas/guides/offscreen-canvas), including rendering in a Worker.
@@ -108,3 +108,71 @@ Most of these are spec fixes: the canvas now behaves like a browser where it pre
 - A document without a `viewBox` no longer gets `viewBox="0 0 100 100"` invented for it. Percentage sizes resolve against the view, and a document larger than its view is scaled down to fit.
 - Views with the same `src` now share one document and one animation clock. Set `shareSrc="false"` on any view that needs its own copy.
 - CSS animations can be started by any selector, not only `#id`. CSS kept outside the SVG goes in the new [`stylesheet`](/canvas-svg/guides/styling) property.
+
+## Changes in 3.0.x releases
+
+These changed after 3.0.0. If you are moving from an earlier 3.0 release, check the ones newer than your version.
+
+### Canvas size
+
+Since 3.0.25, once your app sets `canvas.width` or `canvas.height`, CSS `width` and `height` only size the view. Before, every CSS size change also resized the drawing buffer, which cleared it. Because a canvas starts with `width: 100%`, attaching a canvas you had already sized replaced its bitmap.
+
+- A canvas whose `width` and `height` you never set still sizes its drawing buffer from its layout. Percentage values don't count as setting them.
+- When one CSS axis is `auto`, the view takes that axis from the drawing buffer's aspect ratio, as a `<canvas>` does in a browser, unless its parent gives it an exact size on that axis. A canvas's `height` is `auto` by default.
+
+If you relied on CSS to resize the drawing buffer after setting `width` or `height`, set `width` and `height` again when the layout changes:
+
+```ts
+import { Screen } from '@nativescript/core';
+
+canvas.on('layoutChanged', () => {
+  const dpr = Screen.mainScreen.scale;
+  canvas.width = canvas.clientWidth * dpr;
+  canvas.height = canvas.clientHeight * dpr;
+});
+```
+
+### Platforms and installation
+
+- **3.0.5:** Mac Catalyst builds, Metal only. See [Platform support](/canvas/installation#platform-support).
+- **3.0.6:** the iOS, tvOS and visionOS framework is no longer in the npm package. Swift Package Manager downloads it from the GitHub release on the app's first build.
+- **3.0.24:** [Xbox support](/canvas/installation#xbox).
+- **3.0.27:** Linux renders 2D and WebGL on their own threads by default, as Android, iOS and Windows do. Pass `threaded: false`, or set `Canvas.threaded2D` / `Canvas.threadedWebGL` to `false`, to opt out. See [Threaded rendering](/canvas/performance#threaded-rendering).
+- **3.0.27:** Linux sizes the drawing buffer from the window's fractional scale (GTK 4.12+). Before, a 1.5x display rendered at 2x. The polyfill's `devicePixelRatio` on Linux now reports fractional scales too, where `Screen.mainScreen.scale` is `1`.
+
+### Input on Windows and Linux
+
+- **3.0.14:** keys reach `document` and `window` listeners whatever has focus, after the focused canvas. Each key is raised once: the canvas's own key handlers were removed, because they raised `keydown` a second time. See [Keyboard](/canvas/events#keyboard).
+- **3.0.14:** a mouse or pen raises hover moves, `pointerover` and `pointerenter`. Lifting it no longer raises `pointerout` and `pointerleave`. Those wait until it leaves the canvas. See [Mouse and pen](/canvas/events#mouse-and-pen-on-windows-and-linux).
+- **3.0.27:** on Linux, a focused canvas no longer swallows every key. Only keys whose listener calls `preventDefault()` are kept from the window, so app shortcuts work.
+
+### 2D
+
+- **3.0.25:** a 2D `Canvas` smaller than 128x129 pixels rasterizes on the CPU. Set `Canvas.accelerateSmallCanvases = true` to keep it on the GPU. See [Small 2D canvases](/canvas/performance#small-2d-canvases).
+- **3.0.27:** `drawImage` and `createPattern` with a WebGL canvas draw it upright. Before, they drew it upside down, so remove any flip you added to compensate.
+- **3.0.27:** `createImageBitmap` keeps translucent pixels at the right brightness. Before, its premultiplied pixels were treated as unpremultiplied, so translucent bitmaps drew darker.
+
+### WebGL
+
+- **3.0.11:** WebGL 1 rejects WebGL 2's sized internal formats and mismatched `internalformat` / `format` pairs, as the spec requires.
+- **3.0.12:** `null` is accepted where browsers accept it, for example a `null` uniform location.
+- **3.0.25:** Android honours `antialias`. `antialias: false` now really has no multisampling, which can make edges look harder than before.
+- **3.0.27:** `getSupportedExtensions()` returns WebGL extension names on every platform. `EXT_disjoint_timer_query_webgl2` returns an extension where the driver supports timer queries, instead of always returning `null`.
+- **3.0.27:** `texImage2D` with `LUMINANCE` or `LUMINANCE_ALPHA` from an image takes the red channel, as WebGL does. Before, it took a weighted sum of the colour channels.
+
+See [WebGL and WebGL 2](/canvas/compatibility#webgl-and-webgl-2) for the full list.
+
+### WebGPU
+
+- **3.0.11:** `getCurrentTexture()` returns the same object until the frame is presented, `adapter.info` exists, and `GPUColorWrite` is a global.
+- **3.0.16:** `adapter.limits` caps binding counts as browsers do. Request `{ nativeLimits: true }` from `requestAdapter` if you need the backend's own limits.
+- **3.0.26:** `configure()` uses the format and `alphaMode` you pass. Before, Android replaced `bgra8unorm` with `rgba8unorm`, Apple platforms replaced formats the surface lacked, and render pipeline targets on Android were rewritten from `bgra8unorm` to `rgba8unorm`. Make your pipeline targets match the format you configure, or use `navigator.gpu.getPreferredCanvasFormat()` for both.
+- **3.0.26:** `unmap()` and `destroy()` reject a pending `mapAsync()` with `AbortError`.
+
+### Polyfill
+
+- **3.0.17:** on Windows and Linux, `innerWidth` and `innerHeight` follow the window after it is resized, maximized or made full screen. Before, they could stay at the screen's defaults.
+
+### canvas-svg
+
+- **3.0.25:** on Android, `Svg.fromSrc` rejects markup that fails to rasterize, instead of resolving with empty data.
