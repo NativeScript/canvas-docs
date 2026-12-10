@@ -1,7 +1,6 @@
 import DefaultTheme from 'vitepress/theme';
 import { h } from 'vue';
 import './style.css';
-import PluginsHome from './PluginsHome.vue';
 import CanvasHome from './components/CanvasHome.vue';
 import FeatureCard from './components/FeatureCard.vue';
 import CodePreview from './components/CodePreview.vue';
@@ -12,7 +11,6 @@ import CanvasWebGLRecipeDemo from './components/CanvasWebGLRecipeDemo.vue';
 import CanvasWebGPURecipeDemo from './components/CanvasWebGPURecipeDemo.vue';
 import AudioWebApiLiveDemo from './components/AudioWebApiLiveDemo.vue';
 import CanvasDocsHome from './components/CanvasDocsHome.vue';
-import CanvasHeroMiniDemo from './components/CanvasHeroMiniDemo.vue';
 import AudioDocsHome from './components/AudioDocsHome.vue';
 import CanvasPlayground from './components/CanvasPlayground.vue';
 import GamepadLiveDemo from './components/GamepadLiveDemo.vue';
@@ -28,7 +26,6 @@ export default {
     });
   },
   enhanceApp({ app }) {
-    app.component('PluginsHome', PluginsHome);
     app.component('CanvasHome', CanvasHome);
     app.component('FeatureCard', FeatureCard);
     app.component('CodePreview', CodePreview);
@@ -39,7 +36,6 @@ export default {
     app.component('CanvasWebGPURecipeDemo', CanvasWebGPURecipeDemo);
     app.component('AudioWebApiLiveDemo', AudioWebApiLiveDemo);
     app.component('CanvasDocsHome', CanvasDocsHome);
-    app.component('CanvasHeroMiniDemo', CanvasHeroMiniDemo);
     app.component('AudioDocsHome', AudioDocsHome);
     app.component('CanvasPlayground', CanvasPlayground);
     app.component('GamepadLiveDemo', GamepadLiveDemo);
