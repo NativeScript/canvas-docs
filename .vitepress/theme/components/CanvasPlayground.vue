@@ -16,6 +16,14 @@
           </option>
         </select>
       </div>
+      <div class="sample-select">
+        <label for="sampleSelect">Sample</label>
+        <select id="sampleSelect" :value="currentExample.id" @change="selectExample($event.target.value)">
+          <optgroup v-for="group in groupedExamples" :key="group.category" :label="categoryLabel(group.category)">
+            <option v-for="ex in group.items" :key="ex.id" :value="ex.id">{{ ex.title }}</option>
+          </optgroup>
+        </select>
+      </div>
       <div class="examples">
         <template v-for="group in groupedExamples" :key="group.category">
           <div class="group-header" :data-cat="group.category">
@@ -85,19 +93,25 @@
               autocapitalize="off"
               autocomplete="off"
               wrap="off"
+              aria-label="Sample code"
+              aria-describedby="editorKeyHint"
               @scroll="syncScroll"
-              @keydown.tab.prevent="onTab"
+              @keydown.tab="onTab"
+              @keydown.esc="tabInsertsIndent = false"
+              @focus="tabInsertsIndent = true"
+              @input="tabInsertsIndent = true"
             ></textarea>
+            <p id="editorKeyHint" class="sr-only">Tab inserts two spaces. Press Escape, then Tab, to move focus out of the editor.</p>
           </div>
         </div>
       </section>
     </main>
 
-    <div v-show="modalVisible" id="exportModal" class="modal" @click.self="closeModal">
+    <dialog ref="exportDialog" id="exportModal" class="modal" aria-labelledby="exportTitle" @click.self="closeModal" @close="modalVisible = false">
       <div class="modal-content">
         <div class="modal-header">
           <div class="modal-copy">
-            <h3>Export to NativeScript</h3>
+            <h3 id="exportTitle">Export to NativeScript</h3>
             <p class="muted">Drop {{ exportFileCopy.item }} into a NativeScript {{ exportFramework }} project with <code>@nativescript/canvas</code> and <code>@nativescript/canvas-polyfill</code> installed, then wire {{ exportFileCopy.pronoun }} into your page route. The file registers the <code>Canvas</code> element itself; see the header comments for any extra packages this sample needs.</p>
           </div>
           <button class="modal-close" type="button" aria-label="Close export modal" @click="closeModal">
@@ -144,7 +158,7 @@
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   </div>
 </template>
 
@@ -178,6 +192,181 @@ ctx.fillStyle = 'white';
 ctx.font = 'bold 48px system-ui, -apple-system, Segoe UI, Roboto';
 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
 ctx.fillText('Hello, Canvas', w/2, h/2);
+`
+  },
+  {
+    id: 'shapes-paths',
+    category: '2d',
+    contextType: '2d',
+    title: 'Shapes and Paths',
+    code: `// Paths, arcs and Bézier curves: the building blocks of most 2D drawing.
+// Every shape is beginPath() → path commands → fill() and/or stroke().
+ctx.setTransform(dpr,0,0,dpr,0,0);
+const w = canvas.width / dpr, h = canvas.height / dpr;
+ctx.fillStyle = '#0b1120'; ctx.fillRect(0, 0, w, h);
+
+const cols = w > h * 1.4 ? 4 : 2, rows = cols === 4 ? 1 : 2;
+const cellW = w / cols, cellH = h / rows;
+const s = Math.min(cellW, cellH) * 0.34;
+
+const panels = [
+  ['fillRect + roundRect', () => {
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(-s, -s, s * 1.2, s * 1.2);
+    ctx.beginPath();
+    ctx.roundRect(-s * 0.35, -s * 0.35, s * 1.35, s * 1.35, s * 0.25);
+    ctx.fillStyle = 'rgba(244,114,182,0.85)';
+    ctx.fill();
+  }],
+  ['arc', () => {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, s, -Math.PI / 2, Math.PI * 0.9);
+    ctx.closePath();
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.92, Math.PI * 0.95, Math.PI * 1.45);
+    ctx.lineWidth = s * 0.16;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#475569';
+    ctx.stroke();
+  }],
+  ['bezierCurveTo', () => {
+    const p0 = [-s, s * 0.6], c1 = [-s * 0.4, -s * 1.3], c2 = [s * 0.4, s * 1.3], p1 = [s, -s * 0.6];
+    // control handles
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#64748b';
+    ctx.beginPath();
+    ctx.moveTo(p0[0], p0[1]); ctx.lineTo(c1[0], c1[1]);
+    ctx.moveTo(p1[0], p1[1]); ctx.lineTo(c2[0], c2[1]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // the curve itself
+    ctx.beginPath();
+    ctx.moveTo(p0[0], p0[1]);
+    ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], p1[0], p1[1]);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#34d399';
+    ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    for (const [x, y] of [p0, c1, c2, p1]) {
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+    }
+  }],
+  ['lineJoin + evenodd', () => {
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + i * (4 * Math.PI / 5);
+      ctx.lineTo(Math.cos(a) * s, Math.sin(a) * s);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(167,139,250,0.35)';
+    ctx.fill('evenodd'); // the centre pentagon stays empty
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#a78bfa';
+    ctx.stroke();
+  }],
+];
+
+ctx.font = '13px ui-monospace, Menlo, monospace';
+ctx.textAlign = 'center';
+panels.forEach(([label, draw], i) => {
+  const x = (i % cols + 0.5) * cellW;
+  const y = (Math.floor(i / cols) + 0.5) * cellH - 10;
+  ctx.save();
+  ctx.translate(x, y);
+  draw();
+  ctx.restore();
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(label, x, y + s + 30);
+});
+`
+  },
+  {
+    id: 'analog-clock',
+    category: '2d',
+    contextType: '2d',
+    title: 'Analog Clock (transforms)',
+    code: `// Transforms: draw each hand pointing straight up, then rotate the canvas.
+// save()/restore() put the coordinate system back after each piece.
+ctx.setTransform(dpr,0,0,dpr,0,0);
+const w = canvas.width / dpr, h = canvas.height / dpr;
+const r = Math.min(w, h) * 0.4;
+
+function hand(angle, length, width, color) {
+  ctx.save();
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(0, length * 0.16);
+  ctx.lineTo(0, -length);
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  ctx.restore();
+}
+
+let raf;
+function frame() {
+  const now = new Date();
+  const sec = now.getSeconds() + now.getMilliseconds() / 1000;
+  const min = now.getMinutes() + sec / 60;
+  const hr = (now.getHours() % 12) + min / 60;
+
+  ctx.fillStyle = '#0b1120';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.save();
+  ctx.translate(w / 2, h / 2); // origin at the centre of the face
+
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#111827';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#334155';
+  ctx.stroke();
+
+  for (let i = 0; i < 60; i++) {
+    const major = i % 5 === 0;
+    ctx.save();
+    ctx.rotate(i * Math.PI / 30);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.93);
+    ctx.lineTo(0, -r * (major ? 0.8 : 0.88));
+    ctx.lineWidth = major ? 3 : 1;
+    ctx.strokeStyle = major ? '#e2e8f0' : '#475569';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Numerals: rotate the position with sin/cos, but keep the text upright.
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = Math.round(r * 0.13) + 'px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let n = 1; n <= 12; n++) {
+    const a = n * Math.PI / 6;
+    ctx.fillText(String(n), Math.sin(a) * r * 0.66, -Math.cos(a) * r * 0.66);
+  }
+
+  hand(hr * Math.PI / 6, r * 0.5, 7, '#e2e8f0');
+  hand(min * Math.PI / 30, r * 0.74, 4, '#e2e8f0');
+  hand(sec * Math.PI / 30, r * 0.84, 2, '#f75930');
+
+  ctx.beginPath();
+  ctx.arc(0, 0, 5, 0, Math.PI * 2);
+  ctx.fillStyle = '#f75930';
+  ctx.fill();
+
+  ctx.restore();
+  raf = requestAnimationFrame(frame);
+}
+frame();
+return () => cancelAnimationFrame(raf);
 `
   },
   {
@@ -577,6 +766,147 @@ return () => {
 `
   },
   {
+    id: 'collisions',
+    category: '2d',
+    contextType: '2d',
+    title: 'Ball Pit (spatial hash)',
+    code: `// 900 balls with elastic collisions. A uniform grid (spatial hash) means each
+// ball only tests its neighbours in adjacent cells, not all 899 others.
+// Tap or click to blast the pile apart.
+ctx.setTransform(dpr,0,0,dpr,0,0);
+const w = canvas.width / dpr, h = canvas.height / dpr;
+const N = 900, R_MAX = 7, CELL = R_MAX * 2;
+const GRAVITY = 0.12, RESTITUTION = 0.85, WALL = 0.7;
+
+// Struct-of-arrays: typed arrays keep the hot loop fast.
+const px = new Float32Array(N), py = new Float32Array(N);
+const vx = new Float32Array(N), vy = new Float32Array(N);
+const rad = new Float32Array(N), mass = new Float32Array(N);
+for (let i = 0; i < N; i++) {
+  rad[i] = 3 + Math.random() * (R_MAX - 3);
+  mass[i] = rad[i] * rad[i];
+  px[i] = rad[i] + Math.random() * (w - 2 * rad[i]);
+  py[i] = rad[i] + Math.random() * (h * 0.6);
+  vx[i] = (Math.random() - 0.5) * 4;
+  vy[i] = (Math.random() - 0.5) * 4;
+}
+
+const cols = Math.ceil(w / CELL), rows = Math.ceil(h / CELL);
+const head = new Int32Array(cols * rows); // first ball in each cell
+const next = new Int32Array(N);           // linked list through the cell
+const cellOf = (x, y) =>
+  Math.min(rows - 1, Math.max(0, (y / CELL) | 0)) * cols +
+  Math.min(cols - 1, Math.max(0, (x / CELL) | 0));
+
+let lastBlast = performance.now();
+function blastAt(bx, by) {
+  lastBlast = performance.now();
+  for (let i = 0; i < N; i++) {
+    const dx = px[i] - bx, dy = py[i] - by;
+    const d = Math.hypot(dx, dy) || 1;
+    const f = Math.max(0, 1 - d / 220) * 14;
+    vx[i] += dx / d * f; vy[i] += dy / d * f;
+  }
+}
+function blast(e) {
+  const rect = canvas.getBoundingClientRect();
+  blastAt(e.clientX - rect.left, e.clientY - rect.top);
+}
+canvas.addEventListener('pointerdown', blast);
+
+function resolve(i, j) {
+  const dx = px[j] - px[i], dy = py[j] - py[i];
+  const rr = rad[i] + rad[j];
+  const d2 = dx * dx + dy * dy;
+  if (d2 >= rr * rr || d2 === 0) return;
+  const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+  const im = 1 / mass[i], jm = 1 / mass[j];
+  // push apart, heavier balls move less
+  const push = (rr - d) / (im + jm);
+  px[i] -= nx * push * im; py[i] -= ny * push * im;
+  px[j] += nx * push * jm; py[j] += ny * push * jm;
+  // exchange momentum along the contact normal
+  const rv = (vx[j] - vx[i]) * nx + (vy[j] - vy[i]) * ny;
+  if (rv > 0) return;
+  const imp = -(1 + RESTITUTION) * rv / (im + jm);
+  vx[i] -= imp * nx * im; vy[i] -= imp * ny * im;
+  vx[j] += imp * nx * jm; vy[j] += imp * ny * jm;
+}
+
+// Batch drawing by colour: one path per bucket instead of 900 fill() calls.
+const BUCKETS = 8;
+const colors = Array.from({ length: BUCKETS }, (_, k) =>
+  'hsl(' + (210 - k * 26) + ', 85%, ' + (52 + k * 3) + '%)');
+
+let raf, checks = 0;
+function step() {
+  // Nobody tapping? Blast somewhere along the floor every few seconds.
+  if (performance.now() - lastBlast > 3500) blastAt(w * (0.2 + Math.random() * 0.6), h);
+
+  for (let i = 0; i < N; i++) {
+    vy[i] += GRAVITY;
+    px[i] += vx[i]; py[i] += vy[i];
+    const r = rad[i];
+    if (px[i] < r) { px[i] = r; vx[i] = -vx[i] * WALL; }
+    if (px[i] > w - r) { px[i] = w - r; vx[i] = -vx[i] * WALL; }
+    if (py[i] < r) { py[i] = r; vy[i] = -vy[i] * WALL; }
+    if (py[i] > h - r) { py[i] = h - r; vy[i] = -vy[i] * WALL; vx[i] *= 0.98; }
+  }
+
+  head.fill(-1);
+  for (let i = 0; i < N; i++) {
+    const c = cellOf(px[i], py[i]);
+    next[i] = head[c]; head[c] = i;
+  }
+
+  checks = 0;
+  for (let i = 0; i < N; i++) {
+    const cx = Math.min(cols - 1, Math.max(0, (px[i] / CELL) | 0));
+    const cy = Math.min(rows - 1, Math.max(0, (py[i] / CELL) | 0));
+    for (let oy = -1; oy <= 1; oy++) {
+      const y = cy + oy;
+      if (y < 0 || y >= rows) continue;
+      for (let ox = -1; ox <= 1; ox++) {
+        const x = cx + ox;
+        if (x < 0 || x >= cols) continue;
+        for (let j = head[y * cols + x]; j !== -1; j = next[j]) {
+          if (j <= i) continue; // test each pair once
+          checks++;
+          resolve(i, j);
+        }
+      }
+    }
+  }
+
+  ctx.fillStyle = '#02060e';
+  ctx.fillRect(0, 0, w, h);
+  for (let k = 0; k < BUCKETS; k++) {
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      const speed = Math.min(BUCKETS - 1, (Math.hypot(vx[i], vy[i]) * 0.9) | 0);
+      if (speed !== k) continue;
+      ctx.moveTo(px[i] + rad[i], py[i]);
+      ctx.arc(px[i], py[i], rad[i], 0, Math.PI * 2);
+    }
+    ctx.fillStyle = colors[k];
+    ctx.fill();
+  }
+
+  ctx.fillStyle = 'rgba(226,232,240,0.75)';
+  ctx.font = '13px ui-monospace, Menlo, monospace';
+  ctx.fillText(N + ' balls · ' + checks + ' pair checks (brute force: ' + (N * (N - 1) / 2) + ')', 14, 22);
+  ctx.fillText('Tap to blast', 14, 40);
+
+  raf = requestAnimationFrame(step);
+}
+step();
+return () => {
+  cancelAnimationFrame(raf);
+  canvas.removeEventListener('pointerdown', blast);
+};
+`
+  },
+  {
     id: 'webgl-clear',
     category: 'webgl',
     contextType: 'webgl',
@@ -656,6 +986,130 @@ function draw(){
 }
 draw();
 return () => { cancelAnimationFrame(raf); gl.deleteBuffer(buf); gl.deleteProgram(prog); };
+`
+  },
+  {
+    id: 'webgl2-instanced',
+    category: 'webgl',
+    contextType: 'webgl',
+    title: 'WebGL2 Instanced Galaxy',
+    code: `// WebGL2 instancing: one drawArraysInstanced call renders 40,000 sprites.
+// Per-instance data lives in a buffer read once per instance thanks to
+// vertexAttribDivisor(location, 1); the vertex shader animates everything.
+const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: true });
+if (!gl) throw new Error('WebGL2 not supported');
+
+const vs = \`#version 300 es
+layout(location = 0) in vec2 aCorner;   // per vertex: quad corner (-1..1)
+layout(location = 1) in vec4 aStar;     // per instance: radius, angle, speed, size
+layout(location = 2) in vec3 aColor;    // per instance
+uniform float uTime;
+uniform vec2 uScale;
+out vec3 vColor;
+out vec2 vUv;
+void main() {
+  float a = aStar.y + uTime * aStar.z;
+  vec2 p = vec2(cos(a), sin(a)) * aStar.x;
+  p.y *= 0.62;                            // tilt the disc
+  gl_Position = vec4((p + aCorner * aStar.w) * uScale, 0.0, 1.0);
+  vColor = aColor;
+  vUv = aCorner;
+}\`;
+
+const fs = \`#version 300 es
+precision mediump float;
+in vec3 vColor;
+in vec2 vUv;
+out vec4 outColor;
+void main() {
+  float a = smoothstep(1.0, 0.0, length(vUv));
+  outColor = vec4(vColor * a * a * 0.55, a);
+}\`;
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+
+// Spiral galaxy: three arms, warm core, blue rim.
+const COUNT = 40000;
+const stars = new Float32Array(COUNT * 4);
+const colors = new Float32Array(COUNT * 3);
+for (let i = 0; i < COUNT; i++) {
+  const halo = i % 8 === 0;                  // 1 in 8 stars ignore the arms
+  const t = Math.pow(Math.random(), halo ? 0.8 : 1.6);
+  const radius = 0.04 + t * 0.92;
+  const arm = (i % 3) * (Math.PI * 2 / 3);
+  const spread = halo ? Math.random() * Math.PI * 2 : (Math.random() - 0.5) * (0.5 + radius * 0.9);
+  stars[i * 4 + 0] = radius;
+  stars[i * 4 + 1] = arm + radius * 5.0 + spread;
+  stars[i * 4 + 2] = 0.08 + 0.12 / (radius + 0.4);   // inner stars orbit faster
+  stars[i * 4 + 3] = 0.003 + Math.random() * 0.006;
+  colors[i * 3 + 0] = 1.0 - t * 0.65;        // warm core → blue rim
+  colors[i * 3 + 1] = 0.6 - t * 0.2;
+  colors[i * 3 + 2] = 0.4 + t * 0.6;
+}
+
+const vao = gl.createVertexArray();
+gl.bindVertexArray(vao);
+
+const quad = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+const starBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, starBuf);
+gl.bufferData(gl.ARRAY_BUFFER, stars, gl.STATIC_DRAW);
+gl.enableVertexAttribArray(1);
+gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+gl.vertexAttribDivisor(1, 1);
+
+const colorBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, colorBuf);
+gl.bufferData(gl.ARRAY_BUFFER, colors, gl.STATIC_DRAW);
+gl.enableVertexAttribArray(2);
+gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
+gl.vertexAttribDivisor(2, 1);
+
+gl.useProgram(prog);
+const uTime = gl.getUniformLocation(prog, 'uTime');
+const uScale = gl.getUniformLocation(prog, 'uScale');
+gl.enable(gl.BLEND);
+gl.blendFunc(gl.ONE, gl.ONE); // additive: overlapping stars glow
+
+let raf;
+const start = performance.now();
+function frame(now) {
+  const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+  gl.viewport(0, 0, W, H);
+  const aspect = W / H;
+  gl.uniform2f(uScale, aspect > 1 ? 1 / aspect : 1, aspect > 1 ? 1 : aspect);
+  gl.uniform1f(uTime, (now - start) / 1000);
+  gl.clearColor(0.004, 0.012, 0.035, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, COUNT);
+  raf = requestAnimationFrame(frame);
+}
+raf = requestAnimationFrame(frame);
+
+return () => {
+  cancelAnimationFrame(raf);
+  gl.deleteBuffer(quad);
+  gl.deleteBuffer(starBuf);
+  gl.deleteBuffer(colorBuf);
+  gl.deleteVertexArray(vao);
+  gl.deleteProgram(prog);
+};
 `
   },
   {
@@ -2658,6 +3112,119 @@ return () => { cancelAnimationFrame(raf); mesh.geometry.dispose(); mat.dispose()
 `
   },
   {
+    id: 'three-canvas-texture',
+    category: 'three',
+    contextType: 'webgl',
+    title: 'Three.js + Canvas 2D Texture',
+    code: `// A 2D canvas as a live Three.js texture. Draw with the 2D API each frame,
+// set texture.needsUpdate, and three uploads it to the GPU. OffscreenCanvas
+// is a global in NativeScript once @nativescript/canvas is imported.
+// Drag to spin the cube.
+const THREE = await import('https://esm.sh/three@0.160.0');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(canvas.width, canvas.height, false);
+renderer.setClearColor(0x020617, 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, canvas.width / canvas.height, 0.1, 100);
+camera.position.set(0, 0, 4);
+
+// 1. The 2D surface
+const SIZE = 512;
+const surface = new OffscreenCanvas(SIZE, SIZE);
+const g = surface.getContext('2d');
+
+// 2. Wrap it in a texture
+const texture = new THREE.CanvasTexture(surface);
+texture.colorSpace = THREE.SRGBColorSpace;
+texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+const cube = new THREE.Mesh(
+  new THREE.BoxGeometry(1.6, 1.6, 1.6),
+  new THREE.MeshStandardMaterial({ map: texture, roughness: 0.45, metalness: 0.1 })
+);
+scene.add(cube);
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+const key = new THREE.DirectionalLight(0xffffff, 1.6);
+key.position.set(3, 4, 5);
+scene.add(key);
+
+// 3. Ordinary Canvas 2D drawing, redrawn every frame
+function drawSurface(t) {
+  g.fillStyle = '#0f172a';
+  g.fillRect(0, 0, SIZE, SIZE);
+
+  g.strokeStyle = 'rgba(148,163,184,0.18)';
+  g.lineWidth = 1;
+  g.beginPath();
+  for (let i = 0; i <= SIZE; i += 32) {
+    g.moveTo(i, 0); g.lineTo(i, SIZE);
+    g.moveTo(0, i); g.lineTo(SIZE, i);
+  }
+  g.stroke();
+
+  const waves = [['#f75930', 1.0, 0], ['#38bdf8', 1.7, 1.3], ['#a3e635', 2.6, 2.1]];
+  for (const [color, freq, phase] of waves) {
+    g.beginPath();
+    for (let x = 0; x <= SIZE; x += 4) {
+      const y = SIZE * 0.55 + Math.sin(x * 0.02 * freq + t * 2 + phase) * 60 * Math.sin(t + phase);
+      x === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+    }
+    g.strokeStyle = color;
+    g.lineWidth = 5;
+    g.stroke();
+  }
+
+  g.fillStyle = '#f8fafc';
+  g.font = 'bold 64px ui-monospace, Menlo, monospace';
+  g.fillText(t.toFixed(2) + 's', 32, 96);
+  g.fillStyle = '#94a3b8';
+  g.font = '28px system-ui, sans-serif';
+  g.fillText('drawn with ctx 2d', 32, SIZE - 36);
+}
+
+// Drag to rotate
+let dragging = false, lastX = 0, lastY = 0, spinX = 0.004, spinY = 0.008;
+function down(e) { dragging = true; lastX = e.clientX; lastY = e.clientY; }
+function move(e) {
+  if (!dragging) return;
+  spinY = (e.clientX - lastX) * 0.004;
+  spinX = (e.clientY - lastY) * 0.004;
+  lastX = e.clientX; lastY = e.clientY;
+}
+function up() { dragging = false; }
+canvas.addEventListener('pointerdown', down);
+canvas.addEventListener('pointermove', move);
+canvas.addEventListener('pointerup', up);
+canvas.addEventListener('pointerleave', up);
+
+let raf;
+const start = performance.now();
+function frame(now) {
+  drawSurface((now - start) / 1000);
+  texture.needsUpdate = true;
+  cube.rotation.x += spinX;
+  cube.rotation.y += spinY;
+  if (!dragging) { spinX += (0.004 - spinX) * 0.02; spinY += (0.008 - spinY) * 0.02; }
+  renderer.render(scene, camera);
+  raf = requestAnimationFrame(frame);
+}
+raf = requestAnimationFrame(frame);
+
+return () => {
+  cancelAnimationFrame(raf);
+  canvas.removeEventListener('pointerdown', down);
+  canvas.removeEventListener('pointermove', move);
+  canvas.removeEventListener('pointerup', up);
+  canvas.removeEventListener('pointerleave', up);
+  texture.dispose();
+  cube.geometry.dispose();
+  cube.material.dispose();
+  renderer.dispose();
+};
+`
+  },
+  {
     id: 'three-stars',
     category: 'three',
     contextType: 'webgl',
@@ -3148,6 +3715,8 @@ const canvas = ref(null);
 const canvasKey = ref(0);
 const codeEditor = ref(null);
 const modalVisible = ref(false);
+const exportDialog = ref(null);
+const tabInsertsIndent = ref(true);
 const exportFrameworks = ['Angular', 'React', 'Vue', 'Svelte', 'Solid'];
 const EXPORT_FRAMEWORK_STORAGE_KEY = 'nativescript-docs-framework';
 function getStoredExportFramework(){
@@ -3292,6 +3861,9 @@ function syncScroll(){
 function onTab(e){
   const ta = codeEditor.value;
   if (!ta) return;
+  // After Escape, let Tab move focus like it does everywhere else.
+  if (!tabInsertsIndent.value) return;
+  e.preventDefault();
   const start = ta.selectionStart;
   const end = ta.selectionEnd;
   const indent = '  ';
@@ -3385,12 +3957,20 @@ function stopCurrent(){
   }
 }
 
-function sizeCanvas(c){
+function targetCanvasSize(c){
   const dpr = window.devicePixelRatio || 1;
   const rect = c.getBoundingClientRect();
-  const w = Math.max(1, Math.round((rect.width  || 600) * dpr));
-  const h = Math.max(1, Math.round((rect.height || 400) * dpr));
-  c.width = w; c.height = h;
+  return {
+    dpr,
+    width: Math.max(1, Math.round((rect.width  || 600) * dpr)),
+    height: Math.max(1, Math.round((rect.height || 400) * dpr)),
+  };
+}
+
+function sizeCanvas(c){
+  const { dpr, width, height } = targetCanvasSize(c);
+  if (c.width !== width) c.width = width;
+  if (c.height !== height) c.height = height;
   return dpr;
 }
 
@@ -3845,6 +4425,7 @@ function openExport(){
     exportTab.value = exportFiles.value[0].id;
   }
   modalVisible.value = true;
+  if (!exportDialog.value?.open) exportDialog.value?.showModal();
 }
 
 function setExportTab(tab){
@@ -3874,12 +4455,15 @@ function downloadExport(){
   });
 }
 
-function closeModal(){ modalVisible.value = false; }
+function closeModal(){
+  modalVisible.value = false;
+  exportDialog.value?.close();
+}
 
 // ---------- lifecycle ----------
 let resizeObs = null;
 let onPopState = null;
-let resizeRerunFrame = null;
+let resizeRerunTimer = null;
 
 onMounted(async () => {
   // Mark the VPDoc as a landing page so we can use full-width layout.
@@ -3929,24 +4513,26 @@ onMounted(async () => {
   };
   window.addEventListener('popstate', onPopState);
 
-  // Resize the backing store on container size changes, but only refit;
-  // don't auto-restart the sample (that's annoying mid-edit).
-  let firstResizeFire = true;
-  resizeObs = new ResizeObserver(() => {
+  // Assigning canvas.width/height (even to the same value) wipes the surface and
+  // resets the 2D transform, and three/pixi renderers size themselves once. So when
+  // the container really changes size, re-run the sample on a fresh canvas instead
+  // of resizing the live one. Debounced so a drag-resize only re-runs once.
+  const sizeMismatch = () => {
     const c = canvas.value;
-    if (!c) return;
-    sizeCanvas(c);
-    // ResizeObserver always fires once when observation starts; skip that initial
-    // fire so it can't race the first runSelected() into an overlapping run.
-    if (firstResizeFire) { firstResizeFire = false; return; }
-    // Static samples draw once, so resizing the backing store clears them.
-    // Re-run those samples after layout settles; animated samples repaint on
-    // their next frame, so leave them alone. Never re-run while a run is in flight.
-    if (runInFlight || currentCleanup || resizeRerunFrame) return;
-    resizeRerunFrame = requestAnimationFrame(() => {
-      resizeRerunFrame = null;
-      runSelected();
-    });
+    if (!c) return false;
+    const { width, height } = targetCanvasSize(c);
+    return width !== c.width || height !== c.height;
+  };
+  const scheduleResizeRerun = () => {
+    if (resizeRerunTimer) clearTimeout(resizeRerunTimer);
+    resizeRerunTimer = setTimeout(() => {
+      resizeRerunTimer = null;
+      if (runInFlight) { scheduleResizeRerun(); return; }
+      if (sizeMismatch()) runSelected();
+    }, 150);
+  };
+  resizeObs = new ResizeObserver(() => {
+    if (sizeMismatch()) scheduleResizeRerun();
   });
   if (canvasWrap.value) resizeObs.observe(canvasWrap.value);
 });
@@ -3955,7 +4541,7 @@ onUnmounted(() => {
   stopCurrent();
   if (resizeObs) resizeObs.disconnect();
   if (onPopState) window.removeEventListener('popstate', onPopState);
-  if (resizeRerunFrame) cancelAnimationFrame(resizeRerunFrame);
+  if (resizeRerunTimer) clearTimeout(resizeRerunTimer);
   if (exportHighlightTimer) cancelAnimationFrame(exportHighlightTimer);
   if (themeObserver) themeObserver.disconnect();
   if (frameworkChangeHandler) window.removeEventListener('framework-change', frameworkChangeHandler);
@@ -4145,17 +4731,22 @@ onUnmounted(() => {
   --example-soft: rgba(251,146,60,0.14);
   --example-border: rgba(251,146,60,0.32);
 }
-.canvas-playground .category-select { padding: 12px 14px 6px; }
-.canvas-playground .category-select label {
+.canvas-playground .category-select,
+.canvas-playground .sample-select { padding: 12px 14px 6px; }
+.canvas-playground .sample-select { display: none; }
+.canvas-playground .category-select label,
+.canvas-playground .sample-select label {
   display: block; color: var(--vp-c-text-3); font-size: 11px; margin-bottom: 6px;
   text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600;
 }
-.canvas-playground .category-select select {
+.canvas-playground .category-select select,
+.canvas-playground .sample-select select {
   width: 100%; padding: 8px 10px; border-radius: 8px;
   background: var(--vp-c-bg-soft); border: 1px solid var(--vp-c-divider); color: var(--vp-c-text-1);
   font-size: 13px; cursor: pointer;
 }
-.canvas-playground .category-select select:focus { outline: none; border-color: var(--vp-c-brand-1); }
+.canvas-playground .category-select select:focus,
+.canvas-playground .sample-select select:focus { border-color: var(--vp-c-brand-1); }
 .canvas-playground .main {
   flex: 1; display: flex; flex-direction: column;
   padding: 16px; gap: 16px;
@@ -4292,16 +4883,26 @@ onUnmounted(() => {
   caret-color: var(--playground-code-caret);
   outline: none;
 }
+.canvas-playground .code-area:focus-within { box-shadow: inset 0 0 0 2px var(--vp-c-brand-1); }
+.canvas-playground .sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 .canvas-playground .code-area textarea::selection { background: var(--playground-code-selection); color: transparent; }
 .canvas-playground .code-area textarea::-webkit-scrollbar { width: 10px; height: 10px; }
 .canvas-playground .code-area textarea::-webkit-scrollbar-thumb { background: var(--playground-code-scrollbar-thumb); border-radius: 5px; }
 .canvas-playground .code-area textarea::-webkit-scrollbar-track { background: transparent; }
 .canvas-playground .modal {
+  /* <dialog> opened with showModal(); this element is the dimmed overlay. */
+  margin: 0; border: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  color: inherit;
   position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
   padding: 24px;
   background: rgba(0,0,0,0.55); z-index: 50;
   backdrop-filter: blur(8px);
 }
+.canvas-playground .modal:not([open]) { display: none; }
+.canvas-playground .modal::backdrop { background: transparent; }
 .canvas-playground .modal-content {
   display: grid;
   gap: 18px;
@@ -4504,6 +5105,57 @@ onUnmounted(() => {
 }
 
 @media (max-width: 760px) {
+  /* Stack the playground: sample picker, stage, editor. The page scrolls. */
+  .canvas-playground {
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .canvas-playground .sidebar {
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--vp-c-divider);
+  }
+
+  .canvas-playground .examples,
+  .canvas-playground .subtitle {
+    display: none;
+  }
+
+  .canvas-playground .sample-select {
+    display: block;
+    padding-bottom: 14px;
+  }
+
+  /* 16px keeps iOS Safari from zooming when a select gets focus. */
+  .canvas-playground .category-select select,
+  .canvas-playground .sample-select select {
+    font-size: 16px;
+  }
+
+  .canvas-playground .main {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .canvas-playground .canvas-wrap {
+    flex: none;
+    aspect-ratio: 4 / 3;
+    padding: 8px;
+  }
+
+  .canvas-playground .editor {
+    flex: none;
+    height: 60vh;
+  }
+
+  .canvas-playground .editor-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
   .canvas-playground .modal {
     padding: 16px;
     align-items: flex-end;

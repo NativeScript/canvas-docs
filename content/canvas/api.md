@@ -18,7 +18,7 @@ For the members that are no-ops or not available yet, see [Web API Compatibility
 
 ## Globals
 
-Importing `@nativescript/canvas` installs these as globals: `OffscreenCanvas`, `OffscreenCanvasRenderingContext2D`, `CanvasRenderingContext2D`, `WebGLRenderingContext`, `WebGL2RenderingContext`, `ImageBitmapRenderingContext`, `CanvasGradient`, `CanvasPattern`, `Path2D`, `DOMMatrix`, `ImageData`, `ImageBitmap`, `ImageAsset`, `TextEncoder`, `TextDecoder`, `FontFace`, `fonts`, `TouchEvent`, `PointerEvent`, `CustomEvent`, and the WebGPU flag enums (`GPUBufferUsage`, `GPUTextureUsage`, `GPUMapMode`, `GPUShaderStage`).
+Importing `@nativescript/canvas` installs these as globals: `OffscreenCanvas`, `OffscreenCanvasRenderingContext2D`, `CanvasRenderingContext2D`, `WebGLRenderingContext`, `WebGL2RenderingContext`, `ImageBitmapRenderingContext`, `CanvasGradient`, `CanvasPattern`, `Path2D`, `DOMMatrix`, `ImageData`, `ImageBitmap`, `ImageAsset`, `TextEncoder`, `TextDecoder`, `FontFace`, `fonts`, `TouchEvent`, `PointerEvent`, `CustomEvent`, and the WebGPU flag enums (`GPUBufferUsage`, `GPUTextureUsage`, `GPUMapMode`, `GPUShaderStage`, and since 3.0.11 `GPUColorWrite`).
 
 For `window`, `document`, `navigator.gpu`, `createImageBitmap` and `Image`, add [`@nativescript/canvas-polyfill`](/plugins/canvas-polyfill).
 
@@ -37,9 +37,18 @@ For `window`, `document`, `navigator.gpu`, `createImageBitmap` and `Image`, add 
 | --- | --- |
 | `snapshot(flip?)` | Returns the current pixels as a `@nativescript/core` `ImageSource`. |
 | `transferControlToOffscreen()` | Standard. Returns an `OffscreenCanvas` that draws into this view. See [OffscreenCanvas and Workers](/canvas/guides/offscreen-canvas). |
-| `Canvas.threaded2D`, `Canvas.threadedWebGL` | Static. The default for the `threaded` context attribute: `true` on Android, iOS and Windows. Set them before calling `getContext`. See [Threaded rendering](/canvas/performance#threaded-rendering). |
+| `Canvas.threaded2D`, `Canvas.threadedWebGL` | Static. The default for the `threaded` context attribute: `true` on Android, iOS, Windows and Linux (Linux since 3.0.27). Set them before calling `getContext`. See [Threaded rendering](/canvas/performance#threaded-rendering). |
+| `Canvas.accelerateSmallCanvases` | Static, since 3.0.25. `false` by default, so a 2D canvas smaller than 128x129 pixels rasterizes on the CPU. Set it to `true` to keep those on the GPU. See [Small 2D canvases](/canvas/performance#small-2d-canvases). |
+| `requestPointerLock(options?)` | Windows and Linux. Standard. See [Pointer lock](/canvas/events#pointer-lock). |
+| `content`, `requestPaint()`, `captureElementImage()`, `updateElementGeometry()`, `clearElementGeometry()`, `getElementTransform()`, `getElementImageDefaultSize()` | HTML-in-Canvas, since 3.0.11. See [Drawing Views into a Canvas](/canvas/guides/html-in-canvas). |
 | `Canvas.forceGL` | Static. Use GL instead of Metal or Vulkan for 2D. Set it before calling `getContext`. |
 | `Canvas.useSurface` | Static, Android only. Use a `SurfaceView` instead of a `TextureView`. |
+
+## Non-standard WebGPU options
+
+| Option | Description |
+| --- | --- |
+| `navigator.gpu.requestAdapter({ nativeLimits: true })` | `adapter.limits` reports the backend's own binding limits instead of the browser-style caps. Since 3.0.16. |
 
 ## Workers
 
@@ -87,4 +96,5 @@ import type {
 - [Images and ImageBitmap](/canvas/guides/images-and-bitmaps)
 - [OffscreenCanvas and Workers](/canvas/guides/offscreen-canvas)
 - [Events and Input](/canvas/events)
+- [Drawing Views into a Canvas](/canvas/guides/html-in-canvas)
 - [Ecosystem Packages](/canvas/ecosystem)

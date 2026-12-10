@@ -78,6 +78,7 @@ const cropped = await ImageBitmap.createFromRect(asset, 0, 0, 64, 64);
 - `Blob`, `ArrayBuffer` or a typed array holding encoded image bytes
 - The polyfill's `<img>` and `<canvas>` elements
 - `Svg` views and SVG elements, when [`@nativescript/canvas-svg`](/canvas-svg/guides/canvas-integration) is installed
+- Since 3.0.27, a [`@nativescript/canvas-media`](/plugins/canvas-media) `Video` view or the polyfill's `<video>` element (its current frame), and a `VideoFrame`. A video with no frame yet rejects with `InvalidStateError`.
 
 ### Options
 
@@ -91,19 +92,26 @@ const cropped = await ImageBitmap.createFromRect(asset, 0, 0, 64, 64);
 
 The promise rejects if the source isn't recognised or its bytes can't be decoded, so you can catch the error and retry.
 
+On Android, since 3.0.7, bytes that Skia can't decode, such as WebP and HEIF images, are decoded by the system decoder instead, and every option still applies.
+
 Call `bitmap.close()` to release a bitmap early. After that, its `width` and `height` are `0`, and using it throws `InvalidStateError`.
 
 To show a bitmap without copying it, present it with a [`bitmaprenderer`](/canvas/rendering-contexts#bitmaprenderer) context.
 
 ## Canvas as an image source
 
-You can pass a canvas, an [`OffscreenCanvas`](/canvas/guides/offscreen-canvas), or a context, anywhere an image is accepted: `drawImage`, `createPattern`, `createImageBitmap`, WebGL `texImage2D`, and WebGPU `copyExternalImageToTexture`. For example, you can render in WebGL and composite the result in 2D:
+You can pass a canvas, an [`OffscreenCanvas`](/canvas/guides/offscreen-canvas), or a context, anywhere an image is accepted: `drawImage`, `createPattern`, `drawAtlas`, `createImageBitmap`, WebGL `texImage2D` / `texSubImage2D` (and `texImage3D` / `texSubImage3D`), and WebGPU `copyExternalImageToTexture`. This holds for every context type. For example, you can render in WebGL and composite the result in 2D:
 
 ```ts
 ctx2d.drawImage(glCanvas, 0, 0, 200, 200);
 ```
 
-A WebGPU canvas works as a WebGL `texImage2D` / `texSubImage2D` source on Windows and Linux only, not yet on iOS or Android.
+Since 3.0.27:
+
+- A WebGPU canvas works as a WebGL `texImage2D` / `texSubImage2D` source on every platform. Before, only Windows and Linux accepted one.
+- WebGL canvases come out upright. Before, `drawImage` and `createPattern` drew them upside down.
+- `drawImage` with a WebGL canvas copies on the GPU on iOS, Android and Linux. See [Canvases as image sources](/canvas/performance#canvases-as-image-sources).
+- `copyExternalImageToTexture` with a WebGPU canvas copies on the GPU, so the source and destination formats don't need to match, and `flipY` and the alpha options apply.
 
 `drawImage` and `createPattern` also accept `@nativescript/core` `ImageSource` and `ImageAsset`, as well as a native `UIImage` or `android.graphics.Bitmap`.
 

@@ -90,6 +90,7 @@ export default defineConfig({
             { text: 'WebGPU Recipes', link: '/canvas/guides/webgpu-recipes' },
             { text: 'Images and ImageBitmap', link: '/canvas/guides/images-and-bitmaps' },
             { text: 'OffscreenCanvas and Workers', link: '/canvas/guides/offscreen-canvas' },
+            { text: 'Drawing Views into a Canvas', link: '/canvas/guides/html-in-canvas' },
             { text: 'Fonts', link: '/canvas/guides/fonts' },
           ],
         },
@@ -142,6 +143,7 @@ export default defineConfig({
             { text: 'Decode and Play Audio', link: '/audio-context/guides/decode-and-play' },
             { text: 'Media Element Source', link: '/audio-context/guides/media-element-source' },
             { text: 'Offline Rendering', link: '/audio-context/guides/offline-rendering' },
+            { text: 'AudioWorklet', link: '/audio-context/guides/audio-worklet' },
           ],
         },
         {

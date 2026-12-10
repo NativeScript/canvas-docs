@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { createHighlighter } from 'shiki';
 
 const particleCanvas = ref<HTMLCanvasElement | null>(null);
-const previewState = ref<'loading' | 'ready' | 'error'>('loading');
 
 let frameId = 0;
 let resizeObserver: ResizeObserver | null = null;
@@ -94,7 +94,6 @@ async function startParticlePreview() {
     resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(canvas);
     resize();
-    previewState.value = 'ready';
     frameId = window.requestAnimationFrame(render);
 
     disposePreview = () => {
@@ -106,12 +105,165 @@ async function startParticlePreview() {
       renderer.dispose();
     };
   } catch (error) {
-    previewState.value = 'error';
     console.error('Canvas homepage particle preview failed:', error);
   }
 }
 
-onMounted(startParticlePreview);
+const pageXml = `<Page xmlns:canvas="@nativescript/canvas">
+  <canvas:Canvas width="100%" height="100%" ready="onReady" />
+</Page>`;
+
+const pageTs = `export function onReady(args) {
+  const canvas = args.object;
+  const ctx = canvas.getContext('2d');
+
+  const g = ctx.createLinearGradient(0, 0, 300, 0);
+  g.addColorStop(0, '#f75930');
+  g.addColorStop(1, '#38bdf8');
+
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.roundRect(20, 20, 300, 160, 16);
+  ctx.fill();
+}`;
+
+const codeTabs = [
+  { id: 'ts', label: 'main-page.ts', lang: 'typescript', code: pageTs },
+  { id: 'xml', label: 'main-page.xml', lang: 'xml', code: pageXml },
+];
+const activeTab = ref('ts');
+const highlighted = ref<Record<string, string>>({});
+
+async function highlightCode() {
+  const highlighter = await createHighlighter({ themes: ['github-dark'], langs: ['typescript', 'xml'] });
+  const out: Record<string, string> = {};
+  for (const tab of codeTabs) {
+    out[tab.id] = highlighter.codeToHtml(tab.code, { lang: tab.lang, theme: 'github-dark' });
+  }
+  highlighted.value = out;
+}
+
+const installCommand = 'npm install @nativescript/canvas';
+const copied = ref(false);
+async function copyInstall() {
+  try {
+    await navigator.clipboard.writeText(installCommand);
+    copied.value = true;
+    window.setTimeout(() => (copied.value = false), 1600);
+  } catch {
+    /* clipboard unavailable */
+  }
+}
+
+const contexts = [
+  { name: '2d', text: 'Canvas 2D drawn by Skia on the GPU: paths, text, images, filters and compositing.' },
+  { name: 'webgl / webgl2', text: 'WebGL 1 and WebGL 2, the contexts Three.js and Pixi.js render through.' },
+  { name: 'webgpu', text: 'Render and compute pipelines through navigator.gpu, written in WGSL.' },
+  { name: 'bitmaprenderer', text: 'Show an ImageBitmap in a view with transferFromImageBitmap().' },
+];
+
+const platforms = [
+  { name: 'iOS', min: '12.0+', backend: 'Metal' },
+  { name: 'Android', min: 'API 21+', backend: 'Vulkan or GL' },
+  { name: 'tvOS', min: '13.0+', backend: 'Metal' },
+  { name: 'visionOS', min: '1.0+', backend: 'Metal' },
+  { name: 'Windows', min: 'x64, arm64', backend: 'Direct3D 12' },
+  { name: 'Linux', min: 'x64, arm64', backend: 'GL and Vulkan' },
+];
+
+type Sample = { id: string; title: string; teaches: string; api: string };
+const samplePath: { title: string; blurb: string; samples: Sample[] }[] = [
+  {
+    title: 'Drawing',
+    blurb: 'The 2D context: shapes, text and transforms.',
+    samples: [
+      { id: 'hello-world', title: 'Hello World', teaches: 'fillRect, gradients and fillText', api: '2D' },
+      { id: 'shapes-paths', title: 'Shapes and paths', teaches: 'arc, bezierCurveTo, lineJoin and fill rules', api: '2D' },
+      { id: 'analog-clock', title: 'Analog clock', teaches: 'translate, rotate, save/restore and a frame loop', api: '2D' },
+    ],
+  },
+  {
+    title: 'Motion and input',
+    blurb: 'Animation state, touch handling and simple physics.',
+    samples: [
+      { id: 'bouncing', title: 'Bouncing balls', teaches: 'requestAnimationFrame, per-object state, motion trails', api: '2D' },
+      { id: 'verlet-cloth', title: 'Verlet cloth', teaches: 'Pointer input, distance constraints, iterative solving', api: '2D' },
+      { id: 'collisions', title: 'Ball pit', teaches: '900 bodies with a spatial hash, typed arrays and batched paths', api: '2D' },
+    ],
+  },
+  {
+    title: 'Shaders',
+    blurb: 'Programming the GPU directly with GLSL.',
+    samples: [
+      { id: 'webgl-triangle', title: 'WebGL triangle', teaches: 'Compiling shaders, vertex buffers and uniforms', api: 'WebGL' },
+      { id: 'webgl2-instanced', title: 'Instanced galaxy', teaches: '40,000 sprites in one instanced draw call', api: 'WebGL2' },
+      { id: 'webgl-raymarch', title: 'Raymarched spheres', teaches: 'Signed distance fields and lighting in a fragment shader', api: 'WebGL' },
+    ],
+  },
+  {
+    title: 'Three.js and WebGPU',
+    blurb: 'Libraries on top of the canvas, then the newest GPU API.',
+    samples: [
+      { id: 'three-canvas-texture', title: '2D canvas on a cube', teaches: 'An OffscreenCanvas as a live Three.js texture', api: 'Three.js' },
+      { id: 'webgpu-triangle', title: 'WebGPU triangle', teaches: 'Adapters, devices, WGSL and a render pipeline', api: 'WebGPU' },
+      { id: 'webgpu-boids', title: 'Compute boids', teaches: 'Flocking in a compute shader with storage buffers', api: 'WebGPU' },
+    ],
+  },
+];
+
+const docGroups = [
+  {
+    title: 'Get started',
+    links: [
+      { href: '/canvas/installation', label: 'Installation' },
+      { href: '/canvas/quick-start', label: 'Quick start' },
+      { href: '/canvas/upgrading', label: 'Upgrading to 3.0' },
+      { href: '/canvas-playground/', label: 'Playground' },
+    ],
+  },
+  {
+    title: 'Guides',
+    links: [
+      { href: '/canvas/guides/canvas-2d-recipes', label: 'Canvas 2D recipes' },
+      { href: '/canvas/guides/webgl-recipes', label: 'WebGL recipes' },
+      { href: '/canvas/guides/webgpu-recipes', label: 'WebGPU recipes' },
+      { href: '/canvas/guides/images-and-bitmaps', label: 'Images and ImageBitmap' },
+      { href: '/canvas/guides/offscreen-canvas', label: 'OffscreenCanvas and Workers' },
+      { href: '/canvas/guides/fonts', label: 'Fonts' },
+    ],
+  },
+  {
+    title: 'Reference',
+    links: [
+      { href: '/canvas/rendering-contexts', label: 'Rendering contexts' },
+      { href: '/canvas/events', label: 'Events and input' },
+      { href: '/canvas/performance', label: 'Performance' },
+      { href: '/canvas/api', label: 'API overview' },
+      { href: '/canvas/compatibility', label: 'Web API compatibility' },
+    ],
+  },
+  {
+    title: 'Related packages',
+    links: [
+      { href: '/plugins/canvas-polyfill', label: '@nativescript/canvas-polyfill' },
+      { href: '/canvas-svg/', label: '@nativescript/canvas-svg' },
+      { href: '/audio-context/', label: '@nativescript/audio-context' },
+      { href: '/plugins/canvas-gamepad', label: '@nativescript/canvas-gamepad' },
+      { href: '/plugins/', label: 'All packages' },
+    ],
+  },
+];
+
+let stepNumber = 0;
+const numbered = samplePath.map((group) => ({
+  ...group,
+  samples: group.samples.map((sample) => ({ ...sample, n: String(++stepNumber).padStart(2, '0') })),
+}));
+
+onMounted(() => {
+  startParticlePreview();
+  highlightCode();
+});
 
 onBeforeUnmount(() => {
   disposePreview?.();
@@ -121,58 +273,138 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="canvas-home">
-    <section class="canvas-home-hero" aria-labelledby="canvas-home-title">
-      <canvas
-        ref="particleCanvas"
-        class="canvas-home-hero__canvas"
-        aria-label="Three.js particle sphere canvas preview"
-      />
-      <div class="canvas-home-hero__shade" aria-hidden="true"></div>
+    <section class="hero" aria-labelledby="canvas-home-title">
+      <canvas ref="particleCanvas" class="hero__canvas" aria-hidden="true" />
+      <div class="hero__shade" aria-hidden="true"></div>
 
-      <div class="canvas-home-hero__inner">
-        <!-- <p class="canvas-home-kicker">High performance</p> -->
-        <h1 id="canvas-home-title">Canvas APIs for native apps.</h1>
-        <p class="canvas-home-lede">
-          Build 2D, WebGL, WebGPU, Three.js, and Pixi.js experiences in NativeScript with familiar browser-style rendering APIs.
+      <div class="hero__inner">
+        <h1 id="canvas-home-title">Canvas APIs for native apps</h1>
+        <p class="hero__lede">
+          <code>@nativescript/canvas</code> gives NativeScript apps the browser's 2D, WebGL, WebGL2 and WebGPU
+          contexts, drawn natively on iOS, Android, tvOS, visionOS, Windows and Linux.
         </p>
 
-        <div class="canvas-home-actions" aria-label="Primary actions">
-          <a class="canvas-home-button canvas-home-button--primary" href="/canvas-playground/?example=three-particles">
-            Open Particle Playground
-          </a>
-          <a class="canvas-home-button canvas-home-button--secondary" href="/canvas/quick-start">
-            Read Quick Start
-          </a>
+        <div class="hero__actions">
+          <a class="btn btn--primary" href="/canvas/quick-start">Get started</a>
+          <a class="btn btn--ghost" href="/canvas-playground/">Open the playground</a>
         </div>
 
-        <div class="canvas-home-sample-bar" aria-label="Featured playground sample">
-          <span class="canvas-home-sample-bar__status" :data-state="previewState"></span>
-          <span>three-particles.js</span>
-          <span>Three.js Particle Sphere</span>
-          <a href="/canvas-playground/?example=three-particles">Explore sample</a>
+        <div class="install">
+          <span class="install__prompt" aria-hidden="true">$</span>
+          <code>{{ installCommand }}</code>
+          <button type="button" class="install__copy" @click="copyInstall">
+            {{ copied ? 'Copied' : 'Copy' }}
+          </button>
         </div>
+      </div>
+
+      <a class="hero__credit" href="/canvas-playground/?example=three-particles">
+        Background: a Three.js particle sphere running on this page. Edit it in the playground.
+      </a>
+    </section>
+
+    <section class="band">
+      <div class="wrap intro">
+        <div class="intro__copy">
+          <h2>The canvas API you already know</h2>
+          <p>
+            Add a <code>Canvas</code> view, wait for <code>ready</code>, and call <code>getContext()</code>.
+            Code written for a browser canvas, and libraries built on one, carry over.
+          </p>
+          <dl class="contexts">
+            <div v-for="c in contexts" :key="c.name">
+              <dt><code>{{ c.name }}</code></dt>
+              <dd>{{ c.text }}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="code-card">
+          <div class="code-card__tabs" role="tablist" aria-label="Example files">
+            <button
+              v-for="tab in codeTabs"
+              :key="tab.id"
+              type="button"
+              role="tab"
+              :aria-selected="activeTab === tab.id"
+              :class="{ active: activeTab === tab.id }"
+              @click="activeTab = tab.id"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+          <template v-for="tab in codeTabs" :key="tab.id">
+            <div v-show="activeTab === tab.id" class="code-card__body">
+              <div v-if="highlighted[tab.id]" v-html="highlighted[tab.id]"></div>
+              <pre v-else><code>{{ tab.code }}</code></pre>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <div class="wrap">
+        <ul class="platforms" aria-label="Supported platforms">
+          <li v-for="p in platforms" :key="p.name">
+            <strong>{{ p.name }}</strong>
+            <span>{{ p.min }}</span>
+            <span class="platforms__backend">{{ p.backend }}</span>
+          </li>
+        </ul>
+        <p class="platforms__more">
+          Per-context support and backends are listed in <a href="/canvas/installation#platform-support">Platform support</a>.
+        </p>
       </div>
     </section>
 
-    <section class="canvas-home-next" aria-labelledby="canvas-home-next-title">
-      <div class="canvas-home-section-copy">
-        <p class="canvas-home-kicker">Start visually</p>
-        <h2 id="canvas-home-next-title">Use the playground first, then follow the docs that match what you want to ship.</h2>
-      </div>
+    <section class="band band--alt" aria-labelledby="samples-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="samples-title">Samples, simplest first</h2>
+          <p>
+            Twelve playground samples, each adding one idea to the last. Open one, change the code, and export it
+            as an Angular, React, Vue, Svelte or Solid component.
+          </p>
+        </header>
 
-      <div class="canvas-home-link-grid">
-        <a href="/canvas-playground/" class="canvas-home-link-panel">
-          <span>Playground</span>
-          <strong>Run and edit visual examples across 2D, WebGL, WebGPU, Three.js, and Pixi.js.</strong>
-        </a>
-        <a href="/canvas/" class="canvas-home-link-panel">
-          <span>Canvas Docs</span>
-          <strong>Set up @nativescript/canvas and render with native iOS, tvOS, visionOS, Android and Windows surfaces.</strong>
-        </a>
-        <a href="/canvas/guides/webgl-recipes" class="canvas-home-link-panel">
-          <span>Rendering Recipes</span>
-          <strong>Move from the visual samples into concrete Canvas 2D, WebGL, and WebGPU patterns.</strong>
-        </a>
+        <div v-for="group in numbered" :key="group.title" class="tier">
+          <div class="tier__label">
+            <h3>{{ group.title }}</h3>
+            <p>{{ group.blurb }}</p>
+          </div>
+          <ol class="tier__grid">
+            <li v-for="s in group.samples" :key="s.id">
+              <a class="sample" :href="`/canvas-playground/?example=${s.id}`">
+                <img :src="`/samples/${s.id}.webp`" :alt="`${s.title} sample output`" loading="lazy" width="720" height="401" />
+                <div class="sample__meta">
+                  <span class="sample__n">{{ s.n }}</span>
+                  <span class="sample__api">{{ s.api }}</span>
+                </div>
+                <strong>{{ s.title }}</strong>
+                <span class="sample__teaches">{{ s.teaches }}</span>
+              </a>
+            </li>
+          </ol>
+        </div>
+
+        <p class="samples-more">
+          <a href="/canvas-playground/">Browse all playground samples</a>, including Pixi.js, more Three.js scenes and WebGPU compute.
+        </p>
+      </div>
+    </section>
+
+    <section class="band" aria-labelledby="docs-title">
+      <div class="wrap">
+        <h2 id="docs-title" class="docs-title">Documentation</h2>
+        <div class="docs">
+          <nav v-for="group in docGroups" :key="group.title" :aria-label="group.title">
+            <h3>{{ group.title }}</h3>
+            <ul>
+              <li v-for="link in group.links" :key="link.href">
+                <a :href="link.href">{{ link.label }}</a>
+              </li>
+            </ul>
+          </nav>
+        </div>
       </div>
     </section>
   </main>
@@ -197,36 +429,70 @@ onBeforeUnmount(() => {
 }
 
 .canvas-home {
-  --home-bg: #f8fafc;
-  --home-fg: #0f172a;
-  --home-muted: #475569;
-  --home-line: rgba(15, 23, 42, 0.12);
-  --home-panel: #ffffff;
+  --bg: #ffffff;
+  --bg-alt: #f6f7f9;
+  --fg: #0f172a;
+  --muted: #526071;
+  --line: #e3e7ed;
+  --card: #ffffff;
+  --accent: #e5532d;
   width: 100%;
-  min-height: 100vh;
   overflow-x: hidden;
-  background: var(--home-bg);
-  color: var(--home-fg);
+  background: var(--bg);
+  color: var(--fg);
 }
 
-:global(.dark) .canvas-home {
-  --home-bg: #020617;
-  --home-fg: #f8fafc;
-  --home-muted: #cbd5e1;
-  --home-line: rgba(148, 163, 184, 0.24);
-  --home-panel: #0f172a;
+:global(.dark .canvas-home) {
+  --bg: #0b0f17;
+  --bg-alt: #0f141e;
+  --fg: #e8ecf2;
+  --muted: #98a3b3;
+  --line: #1f2735;
+  --card: #121925;
+  --accent: #ff7a52;
 }
 
-.canvas-home-hero {
+.canvas-home :deep(code) {
+  font-family: var(--vp-font-family-mono);
+}
+
+.wrap {
+  width: min(100%, 1180px);
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+h2 {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  color: var(--fg);
+  font-size: clamp(1.6rem, 2.6vw, 2.1rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+h3 {
+  margin: 0;
+  color: var(--fg);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+/* Hero */
+
+.hero {
   position: relative;
   isolation: isolate;
   display: flex;
-  min-height: calc(100svh - var(--vp-nav-height) - 132px);
+  min-height: min(680px, calc(100svh - var(--vp-nav-height)));
   overflow: hidden;
   background: #020617;
 }
 
-.canvas-home-hero__canvas {
+.hero__canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -234,260 +500,543 @@ onBeforeUnmount(() => {
   touch-action: none;
 }
 
-.canvas-home-hero__shade {
+.hero__shade {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background:
-    linear-gradient(90deg, rgba(2, 6, 23, 0.92) 0%, rgba(2, 6, 23, 0.74) 40%, rgba(2, 6, 23, 0.22) 72%, rgba(2, 6, 23, 0.62) 100%),
-    linear-gradient(0deg, rgba(2, 6, 23, 0.7) 0%, rgba(2, 6, 23, 0) 36%);
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(2, 6, 23, 0.94) 0%, rgba(2, 6, 23, 0.8) 38%, rgba(2, 6, 23, 0.15) 75%);
 }
 
-.canvas-home-hero__inner {
+.hero__inner {
   position: relative;
   z-index: 2;
   display: flex;
-  width: min(100%, 1240px);
+  width: min(100%, 1180px);
   flex-direction: column;
   justify-content: center;
   margin: 0 auto;
-  padding: clamp(3.5rem, 9vh, 6rem) 1.5rem clamp(4rem, 10vh, 6.5rem);
+  padding: 4rem 1.5rem 5rem;
+  pointer-events: none;
 }
 
-.canvas-home-kicker {
-  margin: 0 0 1rem;
-  color: #fb923c;
-  font-size: 0.76rem;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  line-height: 1.2;
-  text-transform: uppercase;
+.hero__inner > * {
+  pointer-events: auto;
 }
 
-.canvas-home-hero h1 {
-  max-width: 11ch;
+.hero h1 {
+  max-width: 13ch;
   margin: 0;
-  color: #ffffff;
-  font-size: clamp(3.2rem, 8vw, 7.4rem);
-  font-weight: 850;
-  letter-spacing: 0;
-  line-height: 0.92;
-  text-wrap: balance;
+  color: #fff;
+  font-size: clamp(2.6rem, 5.6vw, 4.6rem);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
 }
 
-.canvas-home-lede {
-  max-width: 43rem;
-  margin: 1.45rem 0 0;
-  color: rgba(226, 232, 240, 0.9);
-  font-size: clamp(1.02rem, 1.7vw, 1.28rem);
-  line-height: 1.7;
-  text-wrap: pretty;
+.hero__lede {
+  max-width: 36rem;
+  margin: 1.4rem 0 0;
+  color: #c3ccd9;
+  font-size: clamp(1rem, 1.5vw, 1.15rem);
+  line-height: 1.65;
 }
 
-.canvas-home-actions {
+.hero__lede code {
+  color: #fff;
+  font-size: 0.92em;
+}
+
+.hero__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-top: 2rem;
 }
 
-.canvas-home-button {
+.btn {
   display: inline-flex;
-  min-height: 2.85rem;
   align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  padding: 0.82rem 1.05rem;
+  border-radius: 6px;
+  padding: 0.7rem 1.1rem;
   font-size: 0.95rem;
-  font-weight: 750;
+  font-weight: 600;
   text-decoration: none;
-  transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
 
-.canvas-home-button:hover {
-  transform: translateY(-1px);
+.btn--primary {
+  background: #e5532d;
+  color: #fff;
 }
 
-.canvas-home-button--primary {
-  background: #f75930;
-  color: #ffffff;
-  box-shadow: 0 18px 50px -28px rgba(247, 89, 48, 0.9);
+.btn--primary:hover {
+  background: #cf4523;
 }
 
-.canvas-home-button--secondary {
-  border: 1px solid rgba(226, 232, 240, 0.28);
-  background: rgba(15, 23, 42, 0.28);
-  color: #f8fafc;
-  backdrop-filter: blur(12px);
+.btn--ghost {
+  border: 1px solid rgba(226, 232, 240, 0.3);
+  color: #f1f5f9;
 }
 
-.canvas-home-button--secondary:hover {
-  border-color: rgba(226, 232, 240, 0.5);
+.btn--ghost:hover {
+  border-color: rgba(226, 232, 240, 0.6);
 }
 
-.canvas-home-sample-bar {
+.install {
   display: flex;
   width: fit-content;
-  max-width: min(100%, 48rem);
+  max-width: 100%;
   align-items: center;
-  gap: 0.7rem;
-  margin-top: 2.1rem;
-  border: 1px solid rgba(226, 232, 240, 0.18);
-  border-radius: 8px;
-  background: rgba(2, 6, 23, 0.48);
-  padding: 0.65rem 0.75rem;
-  color: rgba(248, 250, 252, 0.78);
-  font-size: 0.82rem;
-  line-height: 1.4;
-  backdrop-filter: blur(12px);
+  gap: 0.6rem;
+  margin-top: 1.5rem;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 6px;
+  background: rgba(2, 6, 23, 0.6);
+  padding: 0.45rem 0.45rem 0.45rem 0.85rem;
+  color: #e2e8f0;
+  font-size: 0.875rem;
 }
 
-.canvas-home-sample-bar__status {
-  width: 0.55rem;
-  height: 0.55rem;
-  flex: 0 0 auto;
-  border-radius: 999px;
-  background: #f59e0b;
+.install__prompt {
+  color: #64748b;
+  font-family: var(--vp-font-family-mono);
 }
 
-.canvas-home-sample-bar__status[data-state='ready'] {
-  background: #22c55e;
+.install code {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.canvas-home-sample-bar__status[data-state='error'] {
-  background: #ef4444;
-}
-
-.canvas-home-sample-bar span:nth-child(3) {
-  color: #ffffff;
-  font-weight: 700;
-}
-
-.canvas-home-sample-bar a {
-  color: #fb923c;
-  font-weight: 750;
-  text-decoration: none;
-}
-
-.canvas-home-next {
-  display: grid;
-  width: min(100%, 1240px);
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
-  gap: 2rem;
-  margin: 0 auto;
-  padding: clamp(2rem, 6vw, 4.5rem) 1.5rem;
-}
-
-.canvas-home-section-copy h2 {
-  max-width: 13ch;
-  margin: 0;
-  color: var(--home-fg);
-  font-size: clamp(2rem, 4vw, 4rem);
-  font-weight: 820;
-  letter-spacing: 0;
-  line-height: 0.98;
-  text-wrap: balance;
-}
-
-.canvas-home-link-grid {
-  display: grid;
-  gap: 0.75rem;
-  align-content: start;
-}
-
-.canvas-home-link-panel {
-  display: grid;
-  gap: 0.45rem;
-  border: 1px solid var(--home-line);
-  border-radius: 8px;
-  background: var(--home-panel);
-  padding: 1.05rem;
-  text-decoration: none;
-  transition: transform 160ms ease, border-color 160ms ease;
-}
-
-.canvas-home-link-panel:hover {
-  border-color: rgba(247, 89, 48, 0.62);
-  transform: translateY(-1px);
-}
-
-.canvas-home-link-panel span {
-  color: #f75930;
+.install__copy {
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.14);
+  padding: 0.25rem 0.6rem;
+  color: #cbd5e1;
   font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 
-.canvas-home-link-panel strong {
-  color: var(--home-fg);
+.install__copy:hover {
+  background: rgba(148, 163, 184, 0.26);
+}
+
+.hero__credit {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 1.1rem;
+  z-index: 2;
+  max-width: 24rem;
+  color: rgba(203, 213, 225, 0.55);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  text-align: right;
+  text-decoration: none;
+}
+
+.hero__credit:hover {
+  color: #e2e8f0;
+}
+
+/* Bands */
+
+.band {
+  padding: clamp(3rem, 7vw, 5.5rem) 0;
+  background: var(--bg);
+}
+
+.band--alt {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-alt);
+}
+
+/* Intro + code */
+
+.intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: clamp(2rem, 5vw, 4.5rem);
+  align-items: start;
+}
+
+.intro__copy > p {
+  margin: 1rem 0 0;
+  color: var(--muted);
   font-size: 1.02rem;
-  font-weight: 650;
+  line-height: 1.7;
+}
+
+.intro__copy > p code {
+  color: var(--fg);
+  font-size: 0.9em;
+}
+
+.contexts {
+  display: grid;
+  gap: 0;
+  margin: 1.75rem 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.contexts > div {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  gap: 1rem;
+  border-bottom: 1px solid var(--line);
+  padding: 0.8rem 0;
+}
+
+.contexts dt code {
+  color: var(--accent);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.contexts dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.93rem;
   line-height: 1.55;
 }
 
-@media (max-width: 820px) {
-  .canvas-home-hero {
-    min-height: calc(100svh - var(--vp-nav-height) - 124px);
+.code-card {
+  overflow: hidden;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  background: #0d1117;
+}
+
+.code-card__tabs {
+  display: flex;
+  border-bottom: 1px solid #1e293b;
+  background: #0a0e14;
+}
+
+.code-card__tabs button {
+  border-right: 1px solid #1e293b;
+  padding: 0.6rem 1rem;
+  color: #7d8a9c;
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.8rem;
+}
+
+.code-card__tabs button.active {
+  background: #0d1117;
+  color: #e6edf3;
+  box-shadow: inset 0 -2px 0 #e5532d;
+}
+
+.code-card__body {
+  overflow-x: auto;
+  padding: 1.1rem 1.25rem 1.25rem;
+  font-size: 0.85rem;
+  line-height: 1.7;
+}
+
+.code-card__body :deep(pre) {
+  margin: 0;
+  background: transparent !important;
+}
+
+.code-card__body pre code {
+  color: #e6edf3;
+}
+
+/* Platforms */
+
+.platforms {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: clamp(2.5rem, 5vw, 4rem) 0 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.platforms li {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  border-left: 1px solid var(--line);
+  padding: 1rem 1.1rem;
+}
+
+.platforms li:first-child {
+  border-left: 0;
+}
+
+.platforms strong {
+  color: var(--fg);
+  font-size: 0.98rem;
+  font-weight: 650;
+}
+
+.platforms span {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.platforms__backend {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.78rem !important;
+}
+
+.platforms__more {
+  margin: 0.85rem 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.platforms__more a,
+.samples-more a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.platforms__more a:hover,
+.samples-more a:hover {
+  text-decoration: underline;
+}
+
+/* Samples */
+
+.section-head {
+  max-width: 44rem;
+  margin-bottom: 2.75rem;
+}
+
+.section-head p {
+  margin: 0.85rem 0 0;
+  color: var(--muted);
+  font-size: 1.02rem;
+  line-height: 1.7;
+}
+
+.tier {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 2rem;
+  border-top: 1px solid var(--line);
+  padding: 1.75rem 0;
+}
+
+.tier__label p {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.tier__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tier__grid li {
+  margin: 0;
+}
+
+.sample {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+}
+
+.sample img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 720 / 401;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #050914;
+  object-fit: cover;
+  transition: border-color 120ms ease;
+}
+
+.sample:hover img {
+  border-color: var(--accent);
+}
+
+.sample__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.75rem;
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.75rem;
+}
+
+.sample__n {
+  color: var(--muted);
+}
+
+.sample__api {
+  color: var(--muted);
+}
+
+.sample strong {
+  margin-top: 0.3rem;
+  color: var(--fg);
+  font-size: 0.98rem;
+  font-weight: 650;
+}
+
+.sample:hover strong {
+  color: var(--accent);
+}
+
+.sample__teaches {
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.samples-more {
+  margin: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 1.5rem;
+  color: var(--muted);
+  font-size: 0.93rem;
+}
+
+/* Docs */
+
+.docs-title {
+  margin-bottom: 2rem;
+}
+
+.docs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2rem;
+}
+
+.docs h3 {
+  margin-bottom: 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.docs ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docs li {
+  margin: 0;
+}
+
+.docs a {
+  color: var(--fg);
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+
+.docs a:hover {
+  color: var(--accent);
+}
+
+/* Responsive */
+
+@media (max-width: 1024px) {
+  .platforms {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .canvas-home-hero__shade {
-    background:
-      linear-gradient(0deg, rgba(2, 6, 23, 0.92) 0%, rgba(2, 6, 23, 0.76) 44%, rgba(2, 6, 23, 0.25) 100%);
+  .platforms li:nth-child(4) {
+    border-left: 0;
   }
 
-  .canvas-home-hero__inner {
-    justify-content: flex-end;
-    padding: 2.4rem 1.1rem 1.15rem;
+  .platforms li:nth-child(n + 4) {
+    border-top: 1px solid var(--line);
   }
 
-  .canvas-home-hero h1 {
-    max-width: 7.8ch;
-    font-size: clamp(2.85rem, 13vw, 4rem);
-    line-height: 0.96;
-  }
-
-  .canvas-home-lede {
-    max-width: 21rem;
-    font-size: 1rem;
-    line-height: 1.62;
-  }
-
-  .canvas-home-actions {
-    width: min(100%, 22rem);
-    flex-direction: column;
-    margin-top: 1.35rem;
-  }
-
-  .canvas-home-button {
-    width: 100%;
-  }
-
-  .canvas-home-sample-bar {
-    display: grid;
-    width: min(100%, 22rem);
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.35rem 0.55rem;
-    margin-top: 1.15rem;
-  }
-
-  .canvas-home-sample-bar span,
-  .canvas-home-sample-bar a {
-    min-width: 0;
-  }
-
-  .canvas-home-sample-bar span:nth-child(3),
-  .canvas-home-sample-bar a {
-    grid-column: 2;
-  }
-
-  .canvas-home-next {
+  .tier {
     grid-template-columns: 1fr;
-    padding: 2rem 1.1rem 4rem;
+    gap: 1rem;
   }
 
-  .canvas-home-section-copy h2 {
-    max-width: 15ch;
+  .docs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
+  .hero {
+    min-height: calc(100svh - var(--vp-nav-height));
+  }
+
+  .hero__shade {
+    background: linear-gradient(0deg, rgba(2, 6, 23, 0.95) 0%, rgba(2, 6, 23, 0.8) 50%, rgba(2, 6, 23, 0.3) 100%);
+  }
+
+  .hero__inner {
+    justify-content: flex-end;
+    padding: 3rem 1.1rem 4.5rem;
+  }
+
+  .hero__credit {
+    right: 1.1rem;
+    left: 1.1rem;
+    max-width: none;
+    text-align: left;
+  }
+
+  .intro {
+    grid-template-columns: 1fr;
+  }
+
+  .contexts > div {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+
+  .tier__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .wrap {
+    padding: 0 1.1rem;
+  }
+
+  .platforms {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .platforms li:nth-child(n) {
+    border-left: 1px solid var(--line);
+    border-top: 1px solid var(--line);
+  }
+
+  .platforms li:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .platforms li:nth-child(-n + 2) {
+    border-top: 0;
+  }
+
+  .tier__grid,
+  .docs {
+    grid-template-columns: 1fr;
   }
 }
 </style>

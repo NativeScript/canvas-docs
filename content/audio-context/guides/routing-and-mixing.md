@@ -1,6 +1,6 @@
 ---
 title: Routing and Mixing
-description: Web-style bus routing, split/merge, and send/return patterns.
+description: Web-style bus routing, split/merge, send/return, param modulation, and channel mixing.
 ---
 
 # Routing and Mixing
@@ -147,9 +147,124 @@ await media.play();
 synth.start();
 ```
 
+## 6. Modulate a parameter with audio
+
+`node.connect(param)` adds the node's output, mixed down to mono, to the param's value every frame. The param's own value and automation still apply; the connected audio is added on top. This works on iOS, Android, Windows and Linux from `@nativescript/audio-context` 2.0.6.
+
+A tremolo, with a low-frequency oscillator driving a gain:
+
+```ts
+import { AudioContext } from '@nativescript/audio-context';
+
+const ctx = new AudioContext();
+await ctx.resume();
+
+const tone = ctx.createOscillator({ type: 'triangle', frequency: 330 });
+const amp = ctx.createGain({ gain: 0.5 });
+
+// The LFO swings between -0.3 and 0.3, so the gain moves between 0.2 and 0.8.
+const lfo = ctx.createOscillator({ type: 'sine', frequency: 5 });
+const depth = ctx.createGain({ gain: 0.3 });
+
+lfo.connect(depth);
+depth.connect(amp.gain);
+
+tone.connect(amp);
+amp.connect(ctx.destination);
+
+tone.start();
+lfo.start();
+```
+
+The same pattern drives a filter cutoff (`filter.frequency`), a delay time (`delay.delayTime`), an oscillator's `frequency`, a `ConstantSourceNode`'s `offset`, a panner, or an `AudioWorkletNode` parameter.
+
+## 7. Remove one connection
+
+`disconnect()` with no arguments removes every connection from a node. The other forms remove only the connections that match and leave the rest playing:
+
+```ts
+source.disconnect(nodeOrParam);             // every connection to that node or param
+splitter.disconnect(1);                     // every connection from output 1
+splitter.disconnect(merger, 0);             // output 0 to merger, any input
+splitter.disconnect(merger, 0, 1);          // output 0 to merger input 1 only
+depth.disconnect(amp.gain, 0);              // output 0 to that param
+```
+
+For example, to move a source from a dry path to a wet one while its other connections keep playing:
+
+```ts
+source.connect(dry);
+source.connect(analyser);
+
+// Later: analyser keeps receiving the source.
+source.disconnect(dry);
+source.connect(wet);
+```
+
+Before `@nativescript/audio-context` 2.0.6, a targeted `disconnect(...)` on Android removed all of the node's connections, and on iOS connecting a node could drop its other connections.
+
+## 8. Channel count and mixing
+
+Every input sums all of the connections into it, then mixes up or down to a channel count set by the node's `channelCount`, `channelCountMode` and `channelInterpretation`, as in the Web Audio spec:
+
+- `channelCountMode: 'max'` uses the largest channel count among the connections, `'clamped-max'` caps that at `channelCount`, and `'explicit'` always uses `channelCount`.
+- `channelInterpretation: 'speakers'` applies the speaker mixing rules for mono, stereo, quad and 5.1; `'discrete'` fills or drops channels in order.
+
+```ts
+import { AudioContext } from '@nativescript/audio-context';
+
+const ctx = new AudioContext();
+
+// Force a mono bus: stereo sources are mixed down to (L + R) / 2.
+const monoBus = ctx.createGain();
+monoBus.channelCount = 1;
+monoBus.channelCountMode = 'explicit';
+monoBus.channelInterpretation = 'speakers';
+```
+
+Node limits follow the spec. Setting a value a node doesn't allow throws:
+
+| Node | Limits |
+| --- | --- |
+| `PannerNode`, `StereoPannerNode`, `ConvolverNode`, `DynamicsCompressorNode` | `channelCount` at most 2, `channelCountMode` never `'max'` (`NotSupportedError`). |
+| `ChannelSplitterNode` | `channelCountMode` is `'explicit'`, `channelInterpretation` is `'discrete'` and `channelCount` can't change (`InvalidStateError`). |
+| `ChannelMergerNode` | `channelCount` is 1 and `channelCountMode` is `'explicit'` (`InvalidStateError`). |
+| Any node | `channelCount` from 1 to 32 (`NotSupportedError`). |
+
+Android mixes every input this way from `@nativescript/audio-context` 2.0.6. iOS mixes each connection and routes splitter and merger channels correctly from 2.0.6, and applies these rules on every node from 2.0.7, where each node's output also keeps its own channel count (a mono source stays mono into a panner).
+
+## 9. Feedback loops
+
+A cycle in the graph plays only if it passes through a `DelayNode`. Inside a cycle the delay is at least one 128-frame quantum. A feedback echo:
+
+```ts
+import { AudioContext } from '@nativescript/audio-context';
+
+const ctx = new AudioContext();
+await ctx.resume();
+
+const source = ctx.createBufferSource();
+source.buffer = await ctx.decodeAudioData('~/assets/audio/snare.wav');
+
+const delay = ctx.createDelay({ maxDelayTime: 1, delayTime: 0.25 });
+const feedback = ctx.createGain({ gain: 0.4 });
+
+source.connect(ctx.destination);
+source.connect(delay);
+delay.connect(feedback);
+feedback.connect(delay);
+delay.connect(ctx.destination);
+
+source.start();
+```
+
+A cycle without a `DelayNode` is silent on Android; on iOS the connection that would close it is not made.
+
 ## Routing checklist
 
 - Build small reusable buses with gain nodes.
 - Use splitter/merger for channel-specific logic.
 - Keep dry/wet and send levels explicit with gain controls.
 - Add analysis and compression at bus boundaries for predictable metering and loudness.
+- Use `disconnect(destination)` or `disconnect(destination, output, input)` to remove one route without tearing down the rest.
+- Put a `DelayNode` in any feedback loop.

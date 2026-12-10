@@ -3,7 +3,7 @@ title: '@nativescript/canvas-media'
 description: Video and audio playback views that double as canvas image and texture sources.
 ---
 
-# @nativescript/canvas-media
+# @nativescript/<wbr>canvas-media
 
 Native `Video` and `Audio` elements with a web-like API. A video can also act as a frame source for 2D, WebGL and WebGPU.
 
@@ -11,7 +11,7 @@ Native `Video` and `Audio` elements with a web-like API. A video can also act as
 npm install @nativescript/canvas-media
 ```
 
-It plays through AVFoundation on Apple platforms, Media3 (ExoPlayer) on Android, Windows Media on Windows, and GStreamer on Linux. On Linux, video is decoded into GL textures where the system supports it, and falls back to CPU memory otherwise. Set `NS_CANVAS_MEDIA_CPU=1` to force the fallback.
+It plays through AVFoundation on Apple platforms, Media3 (ExoPlayer) on Android, Windows Media on Windows and Xbox, and GStreamer on Linux. Xbox is supported since 3.0.24, and visionOS devices (not only the simulator) since 3.0.27. On Linux, video is decoded into GL textures where the system supports it, and falls back to CPU memory otherwise. Set `NS_CANVAS_MEDIA_CPU=1` to force the fallback.
 
 ## Video in a layout
 
@@ -27,7 +27,7 @@ A `src` beginning with `~/` resolves to the app folder. On iOS, `<Source>` entri
 
 ### Properties
 
-`src`, `controls`, `loop`, `autoplay`, `playsinline`, `muted`, `currentTime`, `duration` (read only), and `readyState` (`HAVE_NOTHING` through `HAVE_ENOUGH_DATA`).
+`src`, `controls`, `loop`, `autoplay`, `playsinline`, `muted`, `currentTime`, `duration` (read only), `videoWidth` and `videoHeight` (read only, since 3.0.27; `0` until the video's size is known), and `readyState` (`HAVE_NOTHING` through `HAVE_ENOUGH_DATA`).
 
 ### Methods
 
@@ -61,7 +61,7 @@ await video.play();
 | WebGL2 | `texImage2D` and `texImage3D` |
 | WebGPU | `device.queue.copyExternalImageToTexture({ source: video }, { texture }, [w, h])`. This stays on the GPU on Apple platforms, Windows and Linux; Android support is limited. See the [WebGPU video recipe](/canvas/guides/webgpu-recipes#_10-video-frames-as-a-texture). |
 
-WebGL `texImage2D` and WebGPU also accept a `Video` view directly.
+WebGL `texImage2D` and WebGPU also accept a `Video` view directly. Since 3.0.27, `createImageBitmap` takes a `Video` view or a `<video>` element too, and captures its current frame.
 
 ::: tip Android
 A video feeds one kind of consumer at a time. If you draw the same video with WebGL or 2D, its WebGPU path is released.
@@ -81,4 +81,4 @@ video.addEventListener('loadeddata', () => {
 });
 ```
 
-The frame is a CPU copy in RGBA. Canvas APIs don't accept a `VideoFrame` directly, so upload its pixels with `writeTexture` or `texImage2D`. Capturing a frame throws if the video is in the background or has no frame yet. Wait for `loadeddata` first.
+The frame is a CPU copy in RGBA. Since 3.0.27, `createImageBitmap(frame)` accepts a `VideoFrame`, and the resulting `ImageBitmap` works anywhere an image does. Other canvas APIs don't accept a `VideoFrame` directly, so upload its pixels with `writeTexture` or `texImage2D`, or make a bitmap first. Capturing a frame throws if the video is in the background or has no frame yet. Wait for `loadeddata` first.

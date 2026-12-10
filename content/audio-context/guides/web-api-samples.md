@@ -196,6 +196,8 @@ osc.start();
 setTimeout(() => osc.stop(), duration * 1000 + 100);
 ```
 
+`panningModel: 'HRTF'` convolves each ear with the MIT KEMAR head-related impulse responses on Android from `@nativescript/audio-context` 2.0.6 and on iOS from 2.0.7.
+
 ## 6. Delay with feedback loop
 
 ```ts

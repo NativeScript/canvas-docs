@@ -3,13 +3,13 @@ title: '@nativescript/canvas-svg'
 description: Native SVG rendering for NativeScript with SMIL and CSS animation, a scriptable DOM, and GPU rasterization.
 ---
 
-# @nativescript/canvas-svg
+# @nativescript/<wbr>canvas-svg
 
-`@nativescript/canvas-svg` renders SVG natively on iOS, tvOS, visionOS, Android, Windows and Linux with Skia. Version 3.0 is a ground-up rewrite.
+`@nativescript/canvas-svg` renders SVG natively on iOS, tvOS, visionOS, Android, Windows, Xbox (since 3.0.24) and Linux with Skia. Version 3.0 is a ground-up rewrite.
 
 - **Animation included.** SMIL (`<animate>`, `<animateTransform>`, `<animateMotion>`, `<set>`) and CSS `@keyframes` play without any extra code.
 - **A real DOM.** When [`@nativescript/canvas-polyfill`](/plugins/canvas-polyfill) is installed, you can build and change an SVG with `document.createElementNS`, `setAttribute` and `appendChild`, as in a browser.
-- **GPU rasterization.** Metal on Apple platforms, and Vulkan or GL on Android. Drawing happens off the UI thread, and the view falls back to the CPU automatically. Windows and Linux rasterize on the CPU.
+- **GPU rasterization.** Metal on Apple platforms, and Vulkan or GL on Android. Drawing happens off the UI thread, and the view falls back to the CPU automatically. Windows, Xbox and Linux rasterize on the CPU.
 - **Works as a canvas image source.** You can pass an SVG to `drawImage`, `createPattern`, `createImageBitmap`, `texImage2D` and WebGPU's `copyExternalImageToTexture`.
 
 ## Installation
