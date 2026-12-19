@@ -88,6 +88,7 @@ export default defineConfig({
             { text: 'Canvas 2D Recipes', link: '/canvas/guides/canvas-2d-recipes' },
             { text: 'WebGL Recipes', link: '/canvas/guides/webgl-recipes' },
             { text: 'WebGPU Recipes', link: '/canvas/guides/webgpu-recipes' },
+            { text: 'WebGPU Ray Queries', link: '/canvas/guides/webgpu-ray-queries' },
             { text: 'Images and ImageBitmap', link: '/canvas/guides/images-and-bitmaps' },
             { text: 'OffscreenCanvas and Workers', link: '/canvas/guides/offscreen-canvas' },
             { text: 'Drawing Views into a Canvas', link: '/canvas/guides/html-in-canvas' },
