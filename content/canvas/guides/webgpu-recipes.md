@@ -335,6 +335,7 @@ fn main(@location(0) uv: vec2f) -> @location(0) vec4f {
 
 ## More guides
 
+- [WebGPU Ray Queries](/canvas/guides/webgpu-ray-queries)
 - [Web API Samples](/canvas/guides/web-api-samples)
 - [Canvas 2D Recipes](/canvas/guides/canvas-2d-recipes)
 - [WebGL Recipes](/canvas/guides/webgl-recipes)
