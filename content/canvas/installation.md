@@ -51,7 +51,7 @@ Mac Catalyst has the same contexts as visionOS.
 
 ### Xbox
 
-`@nativescript/canvas`, `canvas-svg`, `canvas-media`, `canvas-gamepad` and `@nativescript/audio-context` ship an Xbox build of their native modules (`platforms/xbox/x64`). Add the Xbox platform to your app through the NativeScript Xbox runtime, `@nativescript/xbox`, which deploys to a console in Developer Mode with `ns run xbox`. There is nothing to configure in the canvas packages.
+`@nativescript/canvas`, `canvas-svg`, `canvas-media`, `canvas-gamepad`, `canvas-rapier3d`, `canvas-rapier2d`, `canvas-jolt` and `@nativescript/audio-context` ship an Xbox build of their native modules (`platforms/xbox/x64`). Add the Xbox platform to your app through the NativeScript Xbox runtime, `@nativescript/xbox`, which deploys to a console in Developer Mode with `ns run xbox`. There is nothing to configure in the canvas packages.
 
 The Xbox runtime is in alpha. Install it from the `alpha` tag to get the newest build:
 

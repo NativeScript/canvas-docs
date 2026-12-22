@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "targets": [
+    ".vitepress/theme/components/CanvasPlayground.vue",
+    ".vitepress/theme/components/CanvasHome.vue",
+    ".vitepress/theme/style.css",
+    ".vitepress/theme/index.ts",
+    ".vitepress/theme/components/FrameworkTabs.vue"
+  ],
+  "items": [
+    {
+      "kind": "file",
+      "value": ".vitepress/theme/components/CanvasPlayground.vue",
+      "file": ".vitepress/theme/components/CanvasPlayground.vue",
+      "line": 1
+    },
+    {
+      "kind": "field",
+      "value": "selectedCategory",
+      "line": 13,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "field",
+      "value": "code",
+      "line": 82,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click selectExample",
+      "line": 37,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click runSelected",
+      "line": 61,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click resetCode",
+      "line": 65,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click openExport",
+      "line": 66,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@scroll syncScroll",
+      "line": 88,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@keydown.tab.prevent onTab",
+      "line": 89,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click.self closeModal",
+      "line": 96,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click closeModal",
+      "line": 103,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click setExportFramework",
+      "line": 113,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click setExportTab",
+      "line": 125,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click copyExport",
+      "line": 136,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click downloadExport",
+      "line": 140,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "(ready) onCanvasReady",
+      "line": 4166,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "onPopState null",
+      "line": 4442,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "id",
+      "value": "categorySelect",
+      "line": 13,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "id",
+      "value": "playCanvas",
+      "line": 50,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "id",
+      "value": "exportModal",
+      "line": 96,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "id",
+      "value": "exportArea",
+      "line": 132,
+      "file": ".vitepress/theme/components/CanvasPlayground.vue"
+    },
+    {
+      "kind": "file",
+      "value": ".vitepress/theme/components/CanvasHome.vue",
+      "file": ".vitepress/theme/components/CanvasHome.vue",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/canvas/quick-start",
+      "line": 288,
+      "file": ".vitepress/theme/components/CanvasHome.vue"
+    },
+    {
+      "kind": "link",
+      "value": "/canvas-playground/",
+      "line": 289,
+      "file": ".vitepress/theme/components/CanvasHome.vue"
+    },
+    {
+      "kind": "link",
+      "value": "/canvas-playground/?example=three-particles",
+      "line": 301,
+      "file": ".vitepress/theme/components/CanvasHome.vue"
+    },
+    {
+      "kind": "link",
+      "value": "/canvas/installation#platform-support",
+      "line": 354,
+      "file": ".vitepress/theme/components/CanvasHome.vue"
+    },
+    {
+      "kind": "link",
+      "value": "/canvas-playground/",
+      "line": 390,
+      "file": ".vitepress/theme/components/CanvasHome.vue"
+    },
+    {
+      "kind": "link",
+      "value": "link.href",
+      "line": 403,
+      "file": ".vitepress/theme/components/CanvasHome.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click copyInstall",
+      "line": 295,
+      "file": ".vitepress/theme/components/CanvasHome.vue"
+    },
+    {
+      "kind": "handler",
+      "value": "@click activeTab",
+      "line": 331,
+      "file": ".vitepress/theme/components/CanvasHome.vue"
+    },
+    {
+      "kind": "id",
+      "value": "canvas-home-title",
+      "line": 281,
+      "file": ".vitepress/theme/components/CanvasHome.vue"
+    },
+    {
+      "kind": "id",
+      "value": "samples-title",
+      "line": 362,
+      "file": ".vitepress/theme/components/CanvasHome.vue"
+    },
+    {
+      "kind": "id",
+      "value": "docs-title",
+      "line": 397,
+      "file": ".vitepress/theme/components/CanvasHome.vue"
+    },
+    {
+      "kind": "file",
+      "value": ".vitepress/theme/style.css",
+      "file": ".vitepress/theme/style.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": ".vitepress/theme/index.ts",
+      "file": ".vitepress/theme/index.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": ".vitepress/theme/components/FrameworkTabs.vue",
+      "file": ".vitepress/theme/components/FrameworkTabs.vue",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "@click selectFramework",
+      "line": 61,
+      "file": ".vitepress/theme/components/FrameworkTabs.vue"
+    }
+  ]
+}
