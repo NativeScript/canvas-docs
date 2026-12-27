@@ -14,6 +14,9 @@ The NativeScript canvas repository publishes more than the base Canvas package. 
 | [`@nativescript/canvas-media`](/plugins/canvas-media) | `Video` and `Audio` views that also act as frame sources |
 | [`@nativescript/audio-context`](/audio-context/) | The Web Audio API |
 | [`@nativescript/canvas-gamepad`](/plugins/canvas-gamepad) | The Gamepad API: `navigator.getGamepads()` and connection events |
+| [`@nativescript/canvas-rapier3d`](/plugins/canvas-rapier3d) | Rapier 3D physics, native, with the `@dimforge/rapier3d-compat` API |
+| [`@nativescript/canvas-rapier2d`](/plugins/canvas-rapier2d) | Rapier 2D physics, native, with the `@dimforge/rapier2d-compat` API |
+| [`@nativescript/canvas-jolt`](/plugins/canvas-jolt) | Jolt Physics, native, with the JoltPhysics.js API |
 | [Framework adapters](/plugins/adapters) | Three.js, Pixi, Chart.js, Phaser, Phaser CE and Babylon.js |
 
 ## Upstream source
