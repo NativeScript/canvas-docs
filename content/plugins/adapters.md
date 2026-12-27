@@ -13,7 +13,7 @@ Most of these libraries apply `devicePixelRatio` themselves. Pass them the size 
 
 ## Three.js
 
-`@nativescript/canvas-three` bundles `three` 0.184.
+`@nativescript/canvas-three` bundles `three` 0.188.
 
 ```ts
 import * as THREE from '@nativescript/canvas-three';
@@ -92,7 +92,7 @@ export function onReady(args) {
 
 ## Phaser CE
 
-`@nativescript/canvas-phaser-ce` bundles `phaser-ce` 2.20, and has a `Game` helper that sizes the game and runs the render loop.
+`@nativescript/canvas-phaser-ce` bundles `phaser-ce` 2.23, and has a `Game` helper that sizes the game and runs the render loop.
 
 ```ts
 import TNSPhaser from '@nativescript/canvas-phaser-ce';

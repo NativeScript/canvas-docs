@@ -70,6 +70,8 @@ export default defineConfig({
             { text: '@nativescript/canvas-rapier3d', link: '/plugins/canvas-rapier3d' },
             { text: '@nativescript/canvas-rapier2d', link: '/plugins/canvas-rapier2d' },
             { text: '@nativescript/canvas-jolt', link: '/plugins/canvas-jolt' },
+            { text: '@nativescript/canvas-webxr', link: '/plugins/canvas-webxr' },
+            { text: '@nativescript/canvas-draco', link: '/plugins/canvas-draco' },
             { text: 'Framework Adapters', link: '/plugins/adapters' },
           ],
         },
