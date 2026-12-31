@@ -56,6 +56,14 @@
     <main class="main">
       <div class="canvas-wrap" ref="canvasWrap">
         <canvas ref="canvas" id="playCanvas" :key="canvasKey"></canvas>
+        <figure v-if="showStill" class="still">
+          <img :src="`/samples/${currentExample.id}.webp`" :alt="`${currentExample.title} running in a native app`" />
+          <figcaption>
+            This sample runs in native apps only: it needs hardware ray queries, which browsers do not have.
+            <button type="button" @click="openExport">Export it</button> or
+            <a href="/canvas/guides/webgpu-ray-queries">read the guide</a>.
+          </figcaption>
+        </figure>
         <div v-if="runError" class="error-banner">{{ runError }}</div>
       </div>
       <section class="editor">
@@ -1599,6 +1607,209 @@ return () => {
 `
   },
   {
+    id: 'webgl2-path-tracer',
+    category: 'webgl',
+    contextType: 'webgl',
+    title: 'WebGL2 Path Tracer',
+    code: `// A path tracer in one fragment shader. Every frame adds one light path per pixel to a
+// floating point texture, so the picture starts noisy and converges. Drag to orbit.
+const gl = canvas.getContext('webgl2', { antialias: false });
+if (!gl) throw new Error('WebGL2 not supported');
+if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) {
+  throw new Error('Floating point render targets not supported');
+}
+
+const quad = \`#version 300 es
+in vec2 p;
+void main() { gl_Position = vec4(p, 0.0, 1.0); }\`;
+
+const trace = \`#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uSum;
+uniform vec2 uSize;
+uniform vec3 uEye;
+uniform int uFrame;
+out vec4 color;
+
+const int DIFFUSE = 0, METAL = 1, GLASS = 2, LIGHT = 3;
+struct Hit { float t; vec3 normal; vec3 tint; int kind; };
+
+uint seed;
+float random() { // PCG
+  seed = seed * 747796405u + 2891336453u;
+  uint word = ((seed >> ((seed >> 28u) + 4u)) ^ seed) * 277803737u;
+  return float(((word >> 22u) ^ word) >> 8u) / 16777216.0;
+}
+vec3 onSphere() {
+  float z = random() * 2.0 - 1.0, a = random() * 6.2831853;
+  return vec3(sqrt(1.0 - z * z) * vec2(cos(a), sin(a)), z);
+}
+
+void sphere(vec3 origin, vec3 ray, vec3 center, float radius, vec3 tint, int kind, inout Hit hit) {
+  vec3 toRay = origin - center;
+  float b = dot(toRay, ray);
+  float d = b * b - dot(toRay, toRay) + radius * radius;
+  if (d < 0.0) return;
+  float t = -b - sqrt(d);
+  if (t < 0.001) t = -b + sqrt(d);
+  if (t > 0.001 && t < hit.t) hit = Hit(t, (toRay + ray * t) / radius, tint, kind);
+}
+
+Hit intersect(vec3 o, vec3 r) {
+  Hit hit = Hit(1e9, vec3(0.0), vec3(0.0), DIFFUSE);
+  float t = -o.y / r.y;
+  if (t > 0.001 && random() < exp(-0.0018 * t * t)) { // fades into the horizon
+    vec2 at = floor(o.xz + r.xz * t);
+    float check = mod(at.x + at.y, 2.0);
+    hit = Hit(t, vec3(0.0, 1.0, 0.0), mix(vec3(0.18, 0.22, 0.30), vec3(0.75), check), DIFFUSE);
+  }
+  sphere(o, r, vec3(-2.5, 5.5, 2.5), 1.4, vec3(13.0, 11.0, 8.5), LIGHT, hit);
+  sphere(o, r, vec3(0.0, 1.0, 0.0), 1.0, vec3(0.98), GLASS, hit);
+  sphere(o, r, vec3(2.1, 0.8, -0.7), 0.8, vec3(1.00, 0.72, 0.35), METAL, hit);
+  sphere(o, r, vec3(-2.1, 0.8, -0.6), 0.8, vec3(0.90, 0.25, 0.14), DIFFUSE, hit);
+  sphere(o, r, vec3(0.2, 0.6, -2.4), 0.6, vec3(0.45, 0.25, 0.85), DIFFUSE, hit);
+  sphere(o, r, vec3(-1.1, 0.35, 1.6), 0.35, vec3(0.12, 0.55, 0.95), DIFFUSE, hit);
+  sphere(o, r, vec3(1.3, 0.35, 1.5), 0.35, vec3(0.90, 0.95, 1.00), METAL, hit);
+  sphere(o, r, vec3(0.2, 0.22, 2.1), 0.22, vec3(0.15, 0.75, 0.45), DIFFUSE, hit);
+  return hit;
+}
+
+vec3 radiance(vec3 origin, vec3 ray) {
+  vec3 light = vec3(0.0), carried = vec3(1.0);
+  for (int bounce = 0; bounce < 7; bounce++) {
+    Hit hit = intersect(origin, ray);
+    if (hit.t > 1e8) return light + carried * mix(vec3(0.30, 0.36, 0.50), vec3(0.03, 0.06, 0.16), sqrt(max(ray.y, 0.0)));
+    if (hit.kind == LIGHT) return light + carried * hit.tint;
+    carried *= hit.tint;
+    origin += ray * hit.t;
+    vec3 n = hit.normal;
+    if (hit.kind == DIFFUSE) {
+      ray = normalize(n + onSphere() * 0.999);
+    } else if (hit.kind == METAL) {
+      ray = normalize(reflect(ray, n) + onSphere() * 0.03);
+    } else {
+      bool inside = dot(ray, n) > 0.0;
+      if (inside) n = -n;
+      float ior = inside ? 1.5 : 1.0 / 1.5;
+      float cosine = -dot(ray, n);
+      vec3 bent = refract(ray, n, ior);
+      float fresnel = 0.04 + 0.96 * pow(1.0 - (inside ? sqrt(max(0.0, 1.0 - ior * ior * (1.0 - cosine * cosine))) : cosine), 5.0);
+      ray = bent == vec3(0.0) || random() < fresnel ? reflect(ray, n) : bent;
+    }
+  }
+  return light;
+}
+
+void main() {
+  seed = uint(gl_FragCoord.x) * 1973u + uint(gl_FragCoord.y) * 9277u + uint(uFrame) * 26699u;
+  random();
+  vec2 uv = (gl_FragCoord.xy + vec2(random(), random()) - uSize * 0.5) / min(uSize.x, uSize.y);
+  vec3 forward = normalize(vec3(0.0, 0.8, 0.0) - uEye);
+  vec3 right = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+  vec3 up = cross(right, forward);
+  vec3 sampled = min(radiance(uEye, normalize(uv.x * right + uv.y * up + 1.35 * forward)), 14.0);
+  vec3 before = texelFetch(uSum, ivec2(gl_FragCoord.xy), 0).rgb;
+  color = vec4(uFrame == 0 ? sampled : mix(before, sampled, 1.0 / float(uFrame + 1)), 1.0);
+}\`;
+
+const show = \`#version 300 es
+precision highp float;
+uniform sampler2D uSum;
+uniform vec2 uCanvas;
+out vec4 color;
+void main() {
+  vec3 c = texture(uSum, gl_FragCoord.xy / uCanvas).rgb;
+  c = clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); // ACES
+  color = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
+}\`;
+
+function compile(type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+  return shader;
+}
+function link(fragment) {
+  const program = gl.createProgram();
+  gl.attachShader(program, compile(gl.VERTEX_SHADER, quad));
+  gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragment));
+  gl.bindAttribLocation(program, 0, 'p');
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  return program;
+}
+const tracer = link(trace), viewer = link(show);
+const at = (program, name) => gl.getUniformLocation(program, name);
+const uSize = at(tracer, 'uSize'), uEye = at(tracer, 'uEye'), uFrame = at(tracer, 'uFrame'), uCanvas = at(viewer, 'uCanvas');
+
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+// Trace at most a million pixels a frame.
+const scale = Math.min(1, Math.sqrt(1e6 / (canvas.width * canvas.height)));
+const width = Math.round(canvas.width * scale), height = Math.round(canvas.height * scale);
+
+// One texture holds the running average while the next one is drawn.
+const targets = [0, 1].map(() => {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, width, height);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const framebuffer = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  return { texture, framebuffer };
+});
+
+let yaw = 0.35, pitch = 0.32, samples = 0, dragging = null, raf;
+const point = (e) => (e.touches ? e.touches[0] : e);
+const down = (e) => { dragging = { x: point(e).clientX, y: point(e).clientY }; };
+const up = () => { dragging = null; };
+const move = (e) => {
+  if (!dragging) return;
+  const { clientX, clientY } = point(e);
+  yaw -= (clientX - dragging.x) * 0.008;
+  pitch = Math.min(1.4, Math.max(0.05, pitch + (clientY - dragging.y) * 0.006));
+  dragging = { x: clientX, y: clientY };
+  samples = 0; // the camera moved: start the average again
+};
+const events = { mousedown: down, mousemove: move, mouseup: up, mouseleave: up, touchstart: down, touchmove: move, touchend: up };
+for (const name in events) canvas.addEventListener(name, events[name], { passive: true });
+
+function frame() {
+  raf = requestAnimationFrame(frame);
+  if (samples >= 2000) return;
+  const from = targets[samples % 2], to = targets[(samples + 1) % 2];
+  gl.bindTexture(gl.TEXTURE_2D, from.texture);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, to.framebuffer);
+  gl.viewport(0, 0, width, height);
+  gl.useProgram(tracer);
+  gl.uniform2f(uSize, width, height);
+  gl.uniform3f(uEye, 7 * Math.sin(yaw) * Math.cos(pitch), 0.8 + 7 * Math.sin(pitch), 7 * Math.cos(yaw) * Math.cos(pitch));
+  gl.uniform1i(uFrame, samples++);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  gl.bindTexture(gl.TEXTURE_2D, to.texture);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(viewer);
+  gl.uniform2f(uCanvas, canvas.width, canvas.height);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+frame();
+return () => {
+  cancelAnimationFrame(raf);
+  for (const name in events) canvas.removeEventListener(name, events[name]);
+};
+`
+  },
+  {
     id: 'webgl-stripes',
     category: 'webgl',
     contextType: 'webgl',
@@ -2283,6 +2494,790 @@ function frame(){
 }
 frame();
 return () => cancelAnimationFrame(raf);
+`
+  },
+  {
+    id: 'webgpu-path-tracer',
+    category: 'webgpu',
+    contextType: 'webgpu',
+    title: 'WebGPU Path Tracer (BVH)',
+    code: `// A path tracer in a compute shader. 9,600 triangles sit in a bounding volume hierarchy
+// (BVH), so a ray tests a few dozen of them rather than all. Drag to orbit.
+if (!navigator.gpu) throw new Error('WebGPU not supported');
+const adapter = await navigator.gpu.requestAdapter();
+const device = await adapter.requestDevice();
+const context = canvas.getContext('webgpu');
+const format = navigator.gpu.getPreferredCanvasFormat();
+context.configure({ device, format, alphaMode: 'opaque' });
+
+// A torus knot, as triangles with a normal at each corner
+const RINGS = 200, SIDES = 24;
+const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
+const curve = (t) => {
+  const r = 1 + 0.45 * Math.cos(3 * t);
+  return [r * Math.cos(2 * t), 1.72 + r * Math.sin(2 * t), 0.75 * Math.sin(3 * t)];
+};
+const rings = Array.from({ length: RINGS }, (_, i) => {
+  const t = (i / RINGS) * Math.PI * 2;
+  const center = curve(t), ahead = curve(t + 0.01);
+  const tangent = unit(add(ahead, center, -1));
+  const side = unit(cross(tangent, add(ahead, center)));
+  const over = cross(side, tangent);
+  return Array.from({ length: SIDES }, (_, j) => {
+    const a = (j / SIDES) * Math.PI * 2;
+    const normal = add(side.map((v) => v * Math.cos(a)), over, Math.sin(a));
+    return { position: add(center, normal, 0.27), normal };
+  });
+});
+const triangles = [];
+for (let i = 0; i < RINGS; i++) {
+  for (let j = 0; j < SIDES; j++) {
+    const a = rings[i][j], b = rings[(i + 1) % RINGS][j];
+    const c = rings[(i + 1) % RINGS][(j + 1) % SIDES], d = rings[i][(j + 1) % SIDES];
+    triangles.push([a, b, c], [a, c, d]);
+  }
+}
+
+// The BVH: split each box at the median triangle along its longest side
+const nodes = [];
+function build(list, first) {
+  const min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
+  for (const triangle of list) {
+    for (const { position } of triangle) {
+      for (let k = 0; k < 3; k++) {
+        min[k] = Math.min(min[k], position[k]);
+        max[k] = Math.max(max[k], position[k]);
+      }
+    }
+  }
+  const node = { min, max, first, count: list.length };
+  nodes.push(node);
+  if (list.length <= 4) return;
+  const size = add(max, min, -1), axis = size.indexOf(Math.max(...size));
+  const middle = (t) => t[0].position[axis] + t[1].position[axis] + t[2].position[axis];
+  list.sort((a, b) => middle(a) - middle(b));
+  const half = list.length >> 1;
+  const left = list.slice(0, half), right = list.slice(half);
+  node.count = 0; // an inner node: its left child is the next node, \`first\` is the right one
+  build(left, first);
+  node.first = nodes.length;
+  build(right, first + half);
+  left.concat(right).forEach((triangle, i) => { list[i] = triangle; });
+}
+build(triangles, 0);
+
+const triangleData = new Float32Array(triangles.length * 24);
+triangles.forEach((triangle, i) => triangle.forEach(({ position, normal }, corner) => {
+  triangleData.set(position, i * 24 + corner * 8);
+  triangleData.set(normal, i * 24 + corner * 8 + 4);
+}));
+const nodeData = new ArrayBuffer(nodes.length * 32);
+nodes.forEach((node, i) => {
+  new Float32Array(nodeData, i * 32, 3).set(node.min);
+  new Uint32Array(nodeData, i * 32 + 12, 1)[0] = node.first;
+  new Float32Array(nodeData, i * 32 + 16, 3).set(node.max);
+  new Uint32Array(nodeData, i * 32 + 28, 1)[0] = node.count;
+});
+
+const shared = \`
+struct Camera { eye: vec3f, frame: u32, size: vec2f, canvas: vec2f }
+@group(0) @binding(0) var<uniform> camera: Camera;
+\`;
+const tracer = device.createShaderModule({ code: shared + \`
+struct Corner { position: vec3f, normal: vec3f }
+struct Node { low: vec3f, first: u32, high: vec3f, count: u32 }
+struct Hit { t: f32, normal: vec3f, tint: vec3f, kind: u32 }
+@group(0) @binding(1) var<storage, read> triangles: array<array<Corner, 3>>;
+@group(0) @binding(2) var<storage, read> nodes: array<Node>;
+@group(0) @binding(3) var<storage, read_write> average: array<vec4f>;
+
+const DIFFUSE = 0u; const METAL = 1u; const GLASS = 2u; const LIGHT = 3u;
+
+var<private> seed: u32;
+fn random() -> f32 { // PCG
+  seed = seed * 747796405u + 2891336453u;
+  let word = ((seed >> ((seed >> 28u) + 4u)) ^ seed) * 277803737u;
+  return f32(((word >> 22u) ^ word) >> 8u) / 16777216.0;
+}
+fn onSphere() -> vec3f {
+  let z = random() * 2.0 - 1.0;
+  let a = random() * 6.2831853;
+  return vec3f(sqrt(1.0 - z * z) * vec2f(cos(a), sin(a)), z);
+}
+
+fn boxDistance(node: Node, origin: vec3f, inverse: vec3f, nearest: f32) -> f32 {
+  let a = (node.low - origin) * inverse;
+  let b = (node.high - origin) * inverse;
+  let low = min(a, b);
+  let high = max(a, b);
+  let enter = max(max(low.x, low.y), max(low.z, 0.0));
+  let leave = min(min(high.x, high.y), min(high.z, nearest));
+  return select(1e9, enter, enter <= leave);
+}
+
+fn mesh(origin: vec3f, ray: vec3f, hit: ptr<function, Hit>) {
+  let inverse = 1.0 / ray;
+  var stack: array<u32, 24>;
+  var depth = 1;
+  stack[0] = 0u;
+  while (depth > 0) {
+    depth--;
+    let index = stack[depth];
+    let node = nodes[index];
+    if (boxDistance(node, origin, inverse, (*hit).t) > 1e8) { continue; }
+    if (node.count == 0u) {
+      stack[depth] = node.first;
+      stack[depth + 1] = index + 1u;
+      depth += 2;
+      continue;
+    }
+    for (var i = node.first; i < node.first + node.count; i++) { // Moller-Trumbore
+      let a = triangles[i][0].position;
+      let ab = triangles[i][1].position - a;
+      let ac = triangles[i][2].position - a;
+      let p = cross(ray, ac);
+      let area = dot(ab, p);
+      let toRay = origin - a;
+      let u = dot(toRay, p) / area;
+      let q = cross(toRay, ab);
+      let v = dot(ray, q) / area;
+      let t = dot(ac, q) / area;
+      if (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.001 && t < (*hit).t) {
+        let normal = triangles[i][0].normal * (1.0 - u - v) + triangles[i][1].normal * u + triangles[i][2].normal * v;
+        *hit = Hit(t, normalize(normal), vec3f(1.0, 0.70, 0.32), METAL);
+      }
+    }
+  }
+}
+
+fn sphere(origin: vec3f, ray: vec3f, center: vec3f, radius: f32, tint: vec3f, kind: u32, hit: ptr<function, Hit>) {
+  let toRay = origin - center;
+  let b = dot(toRay, ray);
+  let d = b * b - dot(toRay, toRay) + radius * radius;
+  if (d < 0.0) { return; }
+  var t = -b - sqrt(d);
+  if (t < 0.001) { t = -b + sqrt(d); }
+  if (t > 0.001 && t < (*hit).t) { *hit = Hit(t, (toRay + ray * t) / radius, tint, kind); }
+}
+
+fn intersect(o: vec3f, r: vec3f) -> Hit {
+  var hit = Hit(1e9, vec3f(0.0), vec3f(0.0), DIFFUSE);
+  let t = -o.y / r.y;
+  if (t > 0.001 && random() < exp(-0.0018 * t * t)) { // fades into the horizon
+    let cell = floor(o.xz + r.xz * t);
+    let check = abs(cell.x + cell.y) % 2.0;
+    hit = Hit(t, vec3f(0.0, 1.0, 0.0), mix(vec3f(0.18, 0.22, 0.30), vec3f(0.75), check), DIFFUSE);
+  }
+  sphere(o, r, vec3f(-2.5, 6.0, 3.0), 1.4, vec3f(13.0, 11.0, 8.5), LIGHT, &hit);
+  sphere(o, r, vec3f(1.9, 0.55, 1.5), 0.55, vec3f(0.98), GLASS, &hit);
+  sphere(o, r, vec3f(-2.1, 0.5, 1.1), 0.5, vec3f(0.12, 0.55, 0.95), DIFFUSE, &hit);
+  sphere(o, r, vec3f(2.6, 0.7, -1.2), 0.7, vec3f(0.90, 0.25, 0.14), DIFFUSE, &hit);
+  sphere(o, r, vec3f(-0.6, 0.25, 2.1), 0.25, vec3f(0.15, 0.75, 0.45), DIFFUSE, &hit);
+  mesh(o, r, &hit);
+  return hit;
+}
+
+fn radiance(start: vec3f, toward: vec3f) -> vec3f {
+  var origin = start;
+  var ray = toward;
+  var carried = vec3f(1.0);
+  for (var bounce = 0; bounce < 7; bounce++) {
+    let hit = intersect(origin, ray);
+    if (hit.t > 1e8) { return carried * mix(vec3f(0.30, 0.36, 0.50), vec3f(0.03, 0.06, 0.16), sqrt(max(ray.y, 0.0))); }
+    if (hit.kind == LIGHT) { return carried * hit.tint; }
+    carried *= hit.tint;
+    origin += ray * hit.t;
+    var n = hit.normal;
+    if (hit.kind == DIFFUSE) {
+      ray = normalize(n + onSphere() * 0.999);
+    } else if (hit.kind == METAL) {
+      ray = normalize(reflect(ray, n) + onSphere() * 0.06);
+    } else {
+      let inside = dot(ray, n) > 0.0;
+      if (inside) { n = -n; }
+      let ior = select(1.0 / 1.5, 1.5, inside);
+      let cosine = -dot(ray, n);
+      let bent = refract(ray, n, ior);
+      let grazing = select(cosine, sqrt(max(0.0, 1.0 - ior * ior * (1.0 - cosine * cosine))), inside);
+      let fresnel = 0.04 + 0.96 * pow(1.0 - grazing, 5.0);
+      ray = select(bent, reflect(ray, n), all(bent == vec3f(0.0)) || random() < fresnel);
+    }
+  }
+  return vec3f(0.0);
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = vec2u(camera.size);
+  if (id.x >= size.x || id.y >= size.y) { return; }
+  seed = id.x * 1973u + id.y * 9277u + camera.frame * 26699u;
+  random();
+  let pixel = vec2f(f32(id.x), camera.size.y - 1.0 - f32(id.y)) + vec2f(random(), random());
+  let uv = (pixel - camera.size * 0.5) / min(camera.size.x, camera.size.y);
+  let forward = normalize(vec3f(0.0, 1.45, 0.0) - camera.eye);
+  let right = normalize(cross(forward, vec3f(0.0, 1.0, 0.0)));
+  let up = cross(right, forward);
+  let sampled = min(radiance(camera.eye, normalize(uv.x * right + uv.y * up + 1.35 * forward)), vec3f(14.0));
+  let i = id.y * size.x + id.x;
+  average[i] = mix(average[i], vec4f(sampled, 1.0), 1.0 / f32(camera.frame + 1u));
+}\` });
+
+const viewer = device.createShaderModule({ code: shared + \`
+@group(0) @binding(1) var<storage, read> average: array<vec4f>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn fs(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let pixel = vec2u(at.xy / camera.canvas * camera.size);
+  var c = average[pixel.y * u32(camera.size.x) + pixel.x].rgb;
+  c = saturate(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14)); // ACES
+  return vec4f(pow(c, vec3f(1.0 / 2.2)), 1.0);
+}\` });
+
+const compute = device.createComputePipeline({ layout: 'auto', compute: { module: tracer, entryPoint: 'main' } });
+const present = device.createRenderPipeline({
+  layout: 'auto',
+  vertex: { module: viewer, entryPoint: 'vs' },
+  fragment: { module: viewer, entryPoint: 'fs', targets: [{ format }] },
+});
+
+// Trace at most a million pixels a frame.
+const scale = Math.min(1, Math.sqrt(1e6 / (canvas.width * canvas.height)));
+const width = Math.round(canvas.width * scale), height = Math.round(canvas.height * scale);
+
+const storage = (data) => {
+  const buffer = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(buffer, 0, data);
+  return buffer;
+};
+const average = device.createBuffer({ size: width * height * 16, usage: GPUBufferUsage.STORAGE });
+const camera = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+const bind = (pipeline, buffers) => device.createBindGroup({
+  layout: pipeline.getBindGroupLayout(0),
+  entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })),
+});
+const traceGroup = bind(compute, [camera, storage(triangleData), storage(nodeData), average]);
+const presentGroup = bind(present, [camera, average]);
+
+let yaw = 0.35, pitch = 0.22, samples = 0, dragging = null, raf;
+const point = (e) => (e.touches ? e.touches[0] : e);
+const down = (e) => { dragging = { x: point(e).clientX, y: point(e).clientY }; };
+const up = () => { dragging = null; };
+const move = (e) => {
+  if (!dragging) return;
+  const { clientX, clientY } = point(e);
+  yaw -= (clientX - dragging.x) * 0.008;
+  pitch = Math.min(1.4, Math.max(0.05, pitch + (clientY - dragging.y) * 0.006));
+  dragging = { x: clientX, y: clientY };
+  samples = 0; // the camera moved: start the average again
+};
+const events = { mousedown: down, mousemove: move, mouseup: up, mouseleave: up, touchstart: down, touchmove: move, touchend: up };
+for (const name in events) canvas.addEventListener(name, events[name], { passive: true });
+
+const uniforms = new ArrayBuffer(32), floats = new Float32Array(uniforms), ints = new Uint32Array(uniforms);
+function frame() {
+  raf = requestAnimationFrame(frame);
+  if (samples >= 2000) return;
+  floats.set([7 * Math.sin(yaw) * Math.cos(pitch), 1.45 + 7 * Math.sin(pitch), 7 * Math.cos(yaw) * Math.cos(pitch)]);
+  ints[3] = samples++;
+  floats.set([width, height, canvas.width, canvas.height], 4);
+  device.queue.writeBuffer(camera, 0, uniforms);
+
+  const encoder = device.createCommandEncoder();
+  const tracing = encoder.beginComputePass();
+  tracing.setPipeline(compute);
+  tracing.setBindGroup(0, traceGroup);
+  tracing.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
+  tracing.end();
+  const pass = encoder.beginRenderPass({
+    colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }],
+  });
+  pass.setPipeline(present);
+  pass.setBindGroup(0, presentGroup);
+  pass.draw(3);
+  pass.end();
+  device.queue.submit([encoder.finish()]);
+}
+frame();
+return () => {
+  cancelAnimationFrame(raf);
+  for (const name in events) canvas.removeEventListener(name, events[name]);
+  device.destroy();
+};
+`
+  },
+  {
+    id: 'webgpu-ray-query-path-tracer',
+    category: 'webgpu',
+    contextType: 'webgpu',
+    needs: 'wgpu-ray-query',
+    title: 'WebGPU Path Tracer (Ray Queries)',
+    code: `// A path tracer on hardware ray queries (wgpu-ray-query, native apps only). The GPU builds the
+// scene's BVH and searches its 1.2 million triangles for every ray. Drag to orbit.
+if (!navigator.gpu) throw new Error('WebGPU not supported');
+const adapter = await navigator.gpu.requestAdapter();
+if (!adapter?.features.has('wgpu-ray-query')) throw new Error('This GPU has no ray queries');
+const device = await adapter.requestDevice({ requiredFeatures: ['wgpu-ray-query'] });
+const context = canvas.getContext('webgpu');
+const format = navigator.gpu.getPreferredCanvasFormat();
+context.configure({ device, format, alphaMode: 'opaque' });
+
+// A torus knot
+const RINGS = 640, SIDES = 72;
+const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
+const curve = (t) => {
+  const r = 1 + 0.45 * Math.cos(3 * t);
+  return [r * Math.cos(2 * t), r * Math.sin(2 * t), 0.75 * Math.sin(3 * t)];
+};
+const positions = [], normals = [], indices = [];
+for (let i = 0; i < RINGS; i++) {
+  const t = (i / RINGS) * Math.PI * 2;
+  const center = curve(t), ahead = curve(t + 0.01);
+  const tangent = unit(add(ahead, center, -1));
+  const side = unit(cross(tangent, add(ahead, center)));
+  const over = cross(side, tangent);
+  for (let j = 0; j < SIDES; j++) {
+    const a = (j / SIDES) * Math.PI * 2;
+    const normal = add(side.map((v) => v * Math.cos(a)), over, Math.sin(a));
+    positions.push(...add(center, normal, 0.27));
+    normals.push(...normal);
+    const b = i * SIDES + j, c = i * SIDES + ((j + 1) % SIDES);
+    const d = ((i + 1) % RINGS) * SIDES + j, e = ((i + 1) % RINGS) * SIDES + ((j + 1) % SIDES);
+    indices.push(b, d, e, b, e, c);
+  }
+}
+const upload = (data, usage) => {
+  const buffer = device.createBuffer({ size: data.byteLength, usage: usage | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(buffer, 0, data);
+  return buffer;
+};
+const vertexBuffer = upload(new Float32Array(positions), GPUBufferUsage.BLAS_INPUT);
+const indexBuffer = upload(new Uint32Array(indices), GPUBufferUsage.BLAS_INPUT | GPUBufferUsage.STORAGE);
+const normalBuffer = upload(new Float32Array(normals), GPUBufferUsage.STORAGE);
+
+// The bottom level holds the knot's triangles, and the top level places it 13 times.
+const blas = device.createBlas({
+  flags: GPUAccelerationStructureFlags.PREFER_FAST_TRACE,
+  geometries: [{
+    vertexFormat: 'float32x3', vertexCount: positions.length / 3,
+    indexFormat: 'uint32', indexCount: indices.length,
+    flags: GPUAccelerationStructureGeometryFlags.OPAQUE,
+  }],
+});
+const places = [[0, 1.72, 0, 1, 0]]; // x, y, z, scale, turn
+for (let i = 0; i < 12; i++) {
+  const a = (i / 12) * Math.PI * 2, r = i % 2 ? 4.4 : 3.2, scale = i % 2 ? 0.5 : 0.36;
+  places.push([r * Math.sin(a), 1.72 * scale, r * Math.cos(a), scale, a * 2]);
+}
+const tlas = device.createTlas({ maxInstances: places.length, flags: GPUAccelerationStructureFlags.PREFER_FAST_TRACE });
+places.forEach(([x, y, z, s, turn], i) => {
+  const c = Math.cos(turn) * s, n = Math.sin(turn) * s;
+  tlas.setInstance(i, { blas, customData: i, transform: [c, 0, n, x, 0, s, 0, y, -n, 0, c, z] }); // 3x4, by row
+});
+const builder = device.createCommandEncoder();
+builder.buildAccelerationStructures([{ blas, geometries: [{ vertexBuffer, indexBuffer }] }], [tlas]);
+device.queue.submit([builder.finish()]);
+
+const shared = \`
+struct Camera { eye: vec3f, frame: u32, size: vec2f, canvas: vec2f }
+@group(0) @binding(0) var<uniform> camera: Camera;
+\`;
+const tracer = device.createShaderModule({ code: \`enable wgpu_ray_query;
+\` + shared + \`
+struct Hit { t: f32, normal: vec3f, tint: vec3f, kind: u32 }
+@group(0) @binding(1) var scene: acceleration_structure;
+@group(0) @binding(2) var<storage, read> indices: array<u32>;
+@group(0) @binding(3) var<storage, read> normals: array<f32>;
+@group(0) @binding(4) var<storage, read_write> average: array<vec4f>;
+
+const DIFFUSE = 0u; const METAL = 1u; const GLASS = 2u; const LIGHT = 3u;
+
+var<private> seed: u32;
+fn random() -> f32 { // PCG
+  seed = seed * 747796405u + 2891336453u;
+  let word = ((seed >> ((seed >> 28u) + 4u)) ^ seed) * 277803737u;
+  return f32(((word >> 22u) ^ word) >> 8u) / 16777216.0;
+}
+fn onSphere() -> vec3f {
+  let z = random() * 2.0 - 1.0;
+  let a = random() * 6.2831853;
+  return vec3f(sqrt(1.0 - z * z) * vec2f(cos(a), sin(a)), z);
+}
+
+fn normalAt(corner: u32) -> vec3f {
+  let i = indices[corner] * 3u;
+  return vec3f(normals[i], normals[i + 1u], normals[i + 2u]);
+}
+
+fn intersect(o: vec3f, r: vec3f) -> Hit {
+  var hit = Hit(1e9, vec3f(0.0), vec3f(0.0), DIFFUSE);
+  let t = -o.y / r.y;
+  if (t > 0.001 && random() < exp(-0.0018 * t * t)) { // fades into the horizon
+    let cell = floor(o.xz + r.xz * t);
+    let check = abs(cell.x + cell.y) % 2.0;
+    hit = Hit(t, vec3f(0.0, 1.0, 0.0), mix(vec3f(0.18, 0.22, 0.30), vec3f(0.75), check), DIFFUSE);
+  }
+  let toLight = vec3f(-3.0, 6.5, 3.0) - o;
+  let b = dot(toLight, r);
+  let d = b * b - dot(toLight, toLight) + 2.25;
+  if (d > 0.0 && b > sqrt(d) && b - sqrt(d) < hit.t) { hit = Hit(b - sqrt(d), vec3f(0.0), vec3f(13.0, 11.0, 8.5), LIGHT); }
+
+  var query: ray_query;
+  rayQueryInitialize(&query, scene, RayDesc(RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_AABBS, 0xFFu, 0.001, hit.t, o, r));
+  while (rayQueryProceed(&query)) {}
+  let found = rayQueryGetCommittedIntersection(&query);
+  if (found.kind != RAY_QUERY_INTERSECTION_NONE) {
+    let first = found.primitive_index * 3u;
+    let weights = vec3f(1.0 - found.barycentrics.x - found.barycentrics.y, found.barycentrics);
+    let normal = normalAt(first) * weights.x + normalAt(first + 1u) * weights.y + normalAt(first + 2u) * weights.z;
+    let id = found.instance_custom_data;
+    hit.t = found.t;
+    hit.normal = normalize(found.object_to_world * vec4f(normal, 0.0));
+    if (id == 0u) {
+      hit.tint = vec3f(1.0, 0.70, 0.32);
+      hit.kind = METAL;
+    } else if (id % 4u == 2u) {
+      hit.tint = vec3f(0.97);
+      hit.kind = GLASS;
+    } else {
+      hit.tint = 0.5 + 0.42 * cos(f32(id) * 2.1 + vec3f(0.0, 2.1, 4.2));
+      hit.kind = select(DIFFUSE, METAL, id % 4u == 0u);
+    }
+  }
+  return hit;
+}
+
+fn radiance(start: vec3f, toward: vec3f) -> vec3f {
+  var origin = start;
+  var ray = toward;
+  var carried = vec3f(1.0);
+  for (var bounce = 0; bounce < 8; bounce++) {
+    let hit = intersect(origin, ray);
+    if (hit.t > 1e8) { return carried * mix(vec3f(0.30, 0.36, 0.50), vec3f(0.03, 0.06, 0.16), sqrt(max(ray.y, 0.0))); }
+    if (hit.kind == LIGHT) { return carried * hit.tint; }
+    carried *= hit.tint;
+    if (bounce > 1) { // end faint paths early, and brighten the others to make up for it
+      let keep = max(carried.x, max(carried.y, carried.z));
+      if (random() > keep) { break; }
+      carried /= keep;
+    }
+    origin += ray * hit.t;
+    var n = hit.normal;
+    if (hit.kind == DIFFUSE) {
+      ray = normalize(n + onSphere() * 0.999);
+    } else if (hit.kind == METAL) {
+      ray = normalize(reflect(ray, n) + onSphere() * 0.06);
+    } else {
+      let inside = dot(ray, n) > 0.0;
+      if (inside) { n = -n; }
+      let ior = select(1.0 / 1.5, 1.5, inside);
+      let cosine = -dot(ray, n);
+      let bent = refract(ray, n, ior);
+      let grazing = select(cosine, sqrt(max(0.0, 1.0 - ior * ior * (1.0 - cosine * cosine))), inside);
+      let fresnel = 0.04 + 0.96 * pow(1.0 - grazing, 5.0);
+      ray = select(bent, reflect(ray, n), all(bent == vec3f(0.0)) || random() < fresnel);
+    }
+  }
+  return vec3f(0.0);
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = vec2u(camera.size);
+  if (id.x >= size.x || id.y >= size.y) { return; }
+  seed = id.x * 1973u + id.y * 9277u + camera.frame * 26699u;
+  random();
+  let pixel = vec2f(f32(id.x), camera.size.y - 1.0 - f32(id.y)) + vec2f(random(), random());
+  let uv = (pixel - camera.size * 0.5) / min(camera.size.x, camera.size.y);
+  let forward = normalize(vec3f(0.0, 1.2, 0.0) - camera.eye);
+  let right = normalize(cross(forward, vec3f(0.0, 1.0, 0.0)));
+  let up = cross(right, forward);
+  let sampled = min(radiance(camera.eye, normalize(uv.x * right + uv.y * up + 1.35 * forward)), vec3f(14.0));
+  let i = id.y * size.x + id.x;
+  average[i] = mix(average[i], vec4f(sampled, 1.0), 1.0 / f32(camera.frame + 1u));
+}\` });
+
+const viewer = device.createShaderModule({ code: shared + \`
+@group(0) @binding(1) var<storage, read> average: array<vec4f>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+}
+fn traced(at: vec2f) -> vec3f {
+  let pixel = vec2u(clamp(at, vec2f(0.0), camera.size - 1.0));
+  return average[pixel.y * u32(camera.size.x) + pixel.x].rgb;
+}
+@fragment fn fs(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let p = at.xy / camera.canvas * camera.size - 0.5;
+  let f = fract(p);
+  var c = mix(mix(traced(floor(p)), traced(floor(p) + vec2f(1.0, 0.0)), f.x),
+    mix(traced(floor(p) + vec2f(0.0, 1.0)), traced(floor(p) + 1.0), f.x), f.y);
+  c = saturate(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14)); // ACES
+  return vec4f(pow(c, vec3f(1.0 / 2.2)), 1.0);
+}\` });
+
+const compute = device.createComputePipeline({ layout: 'auto', compute: { module: tracer, entryPoint: 'main' } });
+const present = device.createRenderPipeline({
+  layout: 'auto',
+  vertex: { module: viewer, entryPoint: 'vs' },
+  fragment: { module: viewer, entryPoint: 'fs', targets: [{ format }] },
+});
+
+// Trace at most 600,000 pixels a frame, and smooth them up to the size of the canvas.
+const scale = Math.min(1, Math.sqrt(6e5 / (canvas.width * canvas.height)));
+const width = Math.round(canvas.width * scale), height = Math.round(canvas.height * scale);
+const average = device.createBuffer({ size: width * height * 16, usage: GPUBufferUsage.STORAGE });
+const camera = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+const bind = (pipeline, resources) => device.createBindGroup({
+  layout: pipeline.getBindGroupLayout(0),
+  entries: resources.map((resource, binding) => ({ binding, resource })),
+});
+const traceGroup = bind(compute, [{ buffer: camera }, tlas, { buffer: indexBuffer }, { buffer: normalBuffer }, { buffer: average }]);
+const presentGroup = bind(present, [{ buffer: camera }, { buffer: average }]);
+
+let yaw = 0.35, pitch = 0.3, samples = 0, dragging = null, raf;
+const point = (e) => (e.touches ? e.touches[0] : e);
+const down = (e) => { dragging = { x: point(e).clientX, y: point(e).clientY }; };
+const up = () => { dragging = null; };
+const move = (e) => {
+  if (!dragging) return;
+  const { clientX, clientY } = point(e);
+  yaw -= (clientX - dragging.x) * 0.008;
+  pitch = Math.min(1.4, Math.max(0.05, pitch + (clientY - dragging.y) * 0.006));
+  dragging = { x: clientX, y: clientY };
+  samples = 0; // the camera moved: start the average again
+};
+const events = { mousedown: down, mousemove: move, mouseup: up, mouseleave: up, touchstart: down, touchmove: move, touchend: up };
+for (const name in events) canvas.addEventListener(name, events[name], { passive: true });
+
+const uniforms = new ArrayBuffer(32), floats = new Float32Array(uniforms), ints = new Uint32Array(uniforms);
+function frame() {
+  raf = requestAnimationFrame(frame);
+  if (samples >= 2000) return;
+  floats.set([8 * Math.sin(yaw) * Math.cos(pitch), 1.2 + 8 * Math.sin(pitch), 8 * Math.cos(yaw) * Math.cos(pitch)]);
+  ints[3] = samples++;
+  floats.set([width, height, canvas.width, canvas.height], 4);
+  device.queue.writeBuffer(camera, 0, uniforms);
+
+  const encoder = device.createCommandEncoder();
+  const tracing = encoder.beginComputePass();
+  tracing.setPipeline(compute);
+  tracing.setBindGroup(0, traceGroup);
+  tracing.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
+  tracing.end();
+  const pass = encoder.beginRenderPass({
+    colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }],
+  });
+  pass.setPipeline(present);
+  pass.setBindGroup(0, presentGroup);
+  pass.draw(3);
+  pass.end();
+  device.queue.submit([encoder.finish()]);
+}
+frame();
+return () => {
+  cancelAnimationFrame(raf);
+  for (const name in events) canvas.removeEventListener(name, events[name]);
+  device.destroy();
+};
+`
+  },
+  {
+    id: 'webgpu-ray-query-boxes',
+    category: 'webgpu',
+    contextType: 'webgpu',
+    needs: 'wgpu-ray-query',
+    title: 'WebGPU Ray-Traced Boxes',
+    code: `// Shadows and reflections from hardware ray queries (wgpu-ray-query, native apps only).
+// 1,500 boxes move every frame, and the GPU rebuilds the scene they are traced in each time.
+if (!navigator.gpu) throw new Error('WebGPU not supported');
+const adapter = await navigator.gpu.requestAdapter();
+if (!adapter?.features.has('wgpu-ray-query')) throw new Error('This GPU has no ray queries');
+const device = await adapter.requestDevice({ requiredFeatures: ['wgpu-ray-query'] });
+const context = canvas.getContext('webgpu');
+const format = navigator.gpu.getPreferredCanvasFormat();
+context.configure({ device, format, alphaMode: 'opaque' });
+
+// One box: two triangles for each of +x, -x, +y, -y, +z and -z.
+const corners = [];
+for (let face = 0; face < 6; face++) {
+  const axis = face >> 1, sign = face % 2 ? -1 : 1;
+  for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+    const corner = [0, 0, 0];
+    corner[axis] = sign;
+    corner[(axis + 1) % 3] = u;
+    corner[(axis + 2) % 3] = v;
+    corners.push(...corner);
+  }
+}
+const vertices = new Float32Array(corners);
+const vertexBuffer = device.createBuffer({ size: vertices.byteLength, usage: GPUBufferUsage.BLAS_INPUT | GPUBufferUsage.COPY_DST });
+device.queue.writeBuffer(vertexBuffer, 0, vertices);
+
+const COUNT = 1500;
+const blas = device.createBlas({
+  flags: GPUAccelerationStructureFlags.PREFER_FAST_TRACE,
+  geometries: [{ vertexFormat: 'float32x3', vertexCount: vertices.length / 3, flags: GPUAccelerationStructureGeometryFlags.OPAQUE }],
+});
+const tlas = device.createTlas({ maxInstances: COUNT, flags: GPUAccelerationStructureFlags.PREFER_FAST_BUILD });
+const builder = device.createCommandEncoder();
+builder.buildAccelerationStructures([{ blas, geometries: [{ vertexBuffer }] }], []);
+device.queue.submit([builder.finish()]);
+
+const code = \`enable wgpu_ray_query;
+struct Camera { eye: vec3f, time: f32, size: vec2f }
+@group(0) @binding(0) var<uniform> camera: Camera;
+@group(0) @binding(1) var scene: acceleration_structure;
+
+const SUN = vec3f(0.42, 0.78, 0.46);
+struct Surface { t: f32, normal: vec3f, tint: vec3f, mirror: f32 }
+
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+}
+
+fn sky(ray: vec3f) -> vec3f {
+  let glow = pow(max(dot(ray, normalize(SUN)), 0.0), 60.0);
+  return mix(vec3f(0.34, 0.40, 0.55), vec3f(0.03, 0.06, 0.16), sqrt(max(ray.y, 0.0))) + glow * vec3f(1.0, 0.8, 0.5);
+}
+
+fn closest(o: vec3f, r: vec3f) -> Surface {
+  var surface = Surface(1e9, vec3f(0.0), vec3f(0.0), 0.0);
+  let t = -o.y / r.y;
+  if (t > 0.001) {
+    let line = abs(fract(o.xz + r.xz * t) - 0.5);
+    let grid = smoothstep(0.47, 0.49, max(line.x, line.y));
+    surface = Surface(t, vec3f(0.0, 1.0, 0.0), mix(vec3f(0.10, 0.12, 0.17), vec3f(0.22, 0.26, 0.34), grid), 0.45);
+  }
+  var query: ray_query;
+  rayQueryInitialize(&query, scene, RayDesc(RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_AABBS, 0xFFu, 0.001, surface.t, o, r));
+  while (rayQueryProceed(&query)) {}
+  let hit = rayQueryGetCommittedIntersection(&query);
+  if (hit.kind != RAY_QUERY_INTERSECTION_NONE) {
+    let face = hit.primitive_index / 2u;
+    var normal = vec3f(0.0);
+    normal[face / 2u] = 1.0 - 2.0 * f32(face % 2u);
+    let shade = f32(hit.instance_custom_data) / \${COUNT}.0;
+    surface.t = hit.t;
+    surface.normal = normalize(hit.object_to_world * vec4f(normal, 0.0));
+    surface.tint = 0.52 + 0.45 * cos(6.2831853 * (shade * 2.0 + vec3f(0.0, 0.33, 0.67)));
+    surface.mirror = 0.18;
+  }
+  return surface;
+}
+
+// Any hit will do, so the search stops at the first one.
+fn inShadow(o: vec3f, r: vec3f) -> bool {
+  var query: ray_query;
+  rayQueryInitialize(&query, scene, RayDesc(RAY_FLAG_TERMINATE_ON_FIRST_HIT | RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_AABBS, 0xFFu, 0.001, 100.0, o, r));
+  while (rayQueryProceed(&query)) {}
+  return rayQueryGetCommittedIntersection(&query).kind != RAY_QUERY_INTERSECTION_NONE;
+}
+
+fn trace(uv: vec2f) -> vec3f {
+  let forward = normalize(vec3f(0.0, 1.7, 0.0) - camera.eye);
+  let right = normalize(cross(forward, vec3f(0.0, 1.0, 0.0)));
+  let up = cross(right, forward);
+  var origin = camera.eye;
+  var ray = normalize(uv.x * right + uv.y * up + 1.35 * forward);
+  var color = vec3f(0.0);
+  var carried = 1.0;
+  for (var bounce = 0; bounce < 3; bounce++) {
+    let hit = closest(origin, ray);
+    let behind = sky(ray);
+    if (hit.t > 1e8) { return color + carried * behind; }
+    origin += ray * hit.t + hit.normal * 0.002;
+    let sun = normalize(SUN);
+    var light = max(dot(hit.normal, sun), 0.0);
+    if (light > 0.0 && inShadow(origin, sun)) { light = 0.0; }
+    let ambient = vec3f(0.16, 0.20, 0.30) * (0.6 + 0.4 * hit.normal.y);
+    let lit = mix(behind, hit.tint * (ambient + light * vec3f(1.5, 1.35, 1.1)), exp(-0.0012 * hit.t * hit.t));
+    let fresnel = hit.mirror + (1.0 - hit.mirror) * pow(1.0 - max(-dot(ray, hit.normal), 0.0), 5.0);
+    color += carried * (1.0 - fresnel) * lit;
+    carried *= fresnel;
+    if (carried < 0.2) { break; } // too faint to follow
+    ray = reflect(ray, hit.normal);
+  }
+  return color;
+}
+
+@fragment fn fs(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let pixel = at.xy - camera.size * 0.5;
+  let c = trace(vec2f(pixel.x, -pixel.y) / min(camera.size.x, camera.size.y));
+  return vec4f(pow(saturate(c), vec3f(1.0 / 2.2)), 1.0);
+}\`;
+const module = device.createShaderModule({ code });
+const pipeline = device.createRenderPipeline({
+  layout: 'auto',
+  vertex: { module, entryPoint: 'vs' },
+  fragment: { module, entryPoint: 'fs', targets: [{ format }] },
+});
+const camera = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+const group = device.createBindGroup({
+  layout: pipeline.getBindGroupLayout(0),
+  entries: [{ binding: 0, resource: { buffer: camera } }, { binding: 1, resource: tlas }],
+});
+
+// Boxes tumble along a ring that twists as it turns.
+const transforms = new Float32Array(COUNT * 12), customData = Uint32Array.from({ length: COUNT }, (_, i) => i);
+const spread = Array.from({ length: COUNT }, () => [Math.random() * Math.PI * 2, Math.sqrt(Math.random()), 0.05 + Math.random() * 0.07]);
+function place(time) {
+  for (let i = 0; i < COUNT; i++) {
+    const [around, out, size] = spread[i];
+    const a = (i / COUNT) * Math.PI * 2 + time * 0.12, b = around + a * 3 + time * 0.5;
+    const thick = 0.62 * out, r = 2.6 + thick * Math.cos(b);
+    const c = Math.cos(b + time) * size, s = Math.sin(b + time) * size, d = Math.cos(a), e = Math.sin(a);
+    transforms.set([ // 3x4, by row
+      d * c, -d * s, e * size, r * Math.sin(a),
+      s, c, 0, 1.9 + 0.5 * Math.sin(a * 2 + time * 0.4) + thick * Math.sin(b),
+      -e * c, e * s, d * size, r * Math.cos(a),
+    ], i * 12);
+  }
+  tlas.setInstances(0, { blas, transforms, customData });
+}
+
+let yaw = 0.5, pitch = 0.32, dragging = null, raf;
+const point = (e) => (e.touches ? e.touches[0] : e);
+const down = (e) => { dragging = { x: point(e).clientX, y: point(e).clientY }; };
+const up = () => { dragging = null; };
+const move = (e) => {
+  if (!dragging) return;
+  const { clientX, clientY } = point(e);
+  yaw -= (clientX - dragging.x) * 0.008;
+  pitch = Math.min(1.4, Math.max(0.05, pitch + (clientY - dragging.y) * 0.006));
+  dragging = { x: clientX, y: clientY };
+};
+const events = { mousedown: down, mousemove: move, mouseup: up, mouseleave: up, touchstart: down, touchmove: move, touchend: up };
+for (const name in events) canvas.addEventListener(name, events[name], { passive: true });
+
+const uniforms = new Float32Array(8), start = performance.now();
+function frame() {
+  raf = requestAnimationFrame(frame);
+  const time = (performance.now() - start) / 1000;
+  place(time);
+  uniforms.set([7.5 * Math.sin(yaw) * Math.cos(pitch), 1.7 + 7.5 * Math.sin(pitch), 7.5 * Math.cos(yaw) * Math.cos(pitch), time, canvas.width, canvas.height]);
+  device.queue.writeBuffer(camera, 0, uniforms);
+
+  const encoder = device.createCommandEncoder();
+  encoder.buildAccelerationStructures([], [tlas]); // the boxes moved, but their shape did not
+  const pass = encoder.beginRenderPass({
+    colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }],
+  });
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, group);
+  pass.draw(3);
+  pass.end();
+  device.queue.submit([encoder.finish()]);
+}
+frame();
+return () => {
+  cancelAnimationFrame(raf);
+  for (const name in events) canvas.removeEventListener(name, events[name]);
+  device.destroy();
+};
 `
   },
   {
@@ -3730,6 +4725,7 @@ const exportFramework = ref(getStoredExportFramework());
 const exportTab = ref('');
 const exportHighlightedHtml = ref('');
 const runError = ref('');
+const showStill = ref(false);
 const highlightedHtml = ref('');
 const lineCount = computed(() => Math.max(1, (code.value.match(/\n/g)?.length ?? 0) + 1));
 let currentCleanup = null;
@@ -3974,6 +4970,13 @@ function sizeCanvas(c){
   return dpr;
 }
 
+// Some samples use WebGPU features that only the native canvas has.
+async function canRun(example){
+  if (!example.needs) return true;
+  const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+  return !!adapter?.features.has(example.needs);
+}
+
 async function runSelected(){
   runError.value = '';
   stopCurrent();
@@ -3993,6 +4996,10 @@ async function runSelected(){
 
     const c = canvas.value;
     if (!c) return;
+    const runnable = await canRun(currentExample.value);
+    if (myToken !== runToken) return;
+    showStill.value = !runnable;
+    if (!runnable) return;
     const dpr = sizeCanvas(c);
 
     // Only create the 2D context up-front for 2D samples. WebGL/WebGPU samples
@@ -4156,6 +5163,10 @@ function prepareExportAssets(example, framework){
       'globalThis.PIXI'
     );
     installNotes.push('// Also install pixi.js (v8) and @nativescript/canvas-pixi before using this sample.');
+  }
+
+  if (example.needs === 'wgpu-ray-query') {
+    installNotes.push('// Needs @nativescript/canvas 3.0.33 or newer and a GPU with ray queries. The iOS simulator and the Android emulator have none.');
   }
 
   const slug = toKebabCase(example.id);
@@ -4769,6 +5780,18 @@ onUnmounted(() => {
   background: #010617;
   display: block;
 }
+.canvas-playground .still {
+  position: absolute; inset: 16px; margin: 0;
+  border-radius: 10px; overflow: hidden; background: #010617;
+}
+.canvas-playground .still img { width: 100%; height: 100%; object-fit: cover; }
+.canvas-playground .still figcaption {
+  position: absolute; left: 12px; right: 12px; bottom: 12px;
+  background: rgba(1,6,23,0.88); color: #e6ebf5;
+  padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.5;
+}
+.canvas-playground .still a,
+.canvas-playground .still button { color: #8ec5ff; text-decoration: underline; }
 .canvas-playground .error-banner {
   position: absolute; left: 20px; right: 20px; bottom: 20px;
   background: rgba(220,38,38,0.92); color: white;

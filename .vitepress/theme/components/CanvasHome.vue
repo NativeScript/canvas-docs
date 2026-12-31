@@ -172,7 +172,7 @@ const platforms = [
 ];
 
 type Sample = { id: string; title: string; teaches: string; api: string };
-const samplePath: { title: string; blurb: string; samples: Sample[] }[] = [
+const samplePath: { title: string; blurb: string; link?: { href: string; label: string }; samples: Sample[] }[] = [
   {
     title: 'Drawing',
     blurb: 'The 2D context: shapes, text and transforms.',
@@ -207,6 +207,17 @@ const samplePath: { title: string; blurb: string; samples: Sample[] }[] = [
       { id: 'three-canvas-texture', title: '2D canvas on a cube', teaches: 'An OffscreenCanvas as a live Three.js texture', api: 'Three.js' },
       { id: 'webgpu-triangle', title: 'WebGPU triangle', teaches: 'Adapters, devices, WGSL and a render pipeline', api: 'WebGPU' },
       { id: 'webgpu-boids', title: 'Compute boids', teaches: 'Flocking in a compute shader with storage buffers', api: 'WebGPU' },
+    ],
+  },
+  {
+    title: 'Ray tracing',
+    blurb: 'In plain shaders, then with hardware ray queries. Drag to orbit.',
+    link: { href: '/canvas/guides/webgpu-ray-queries', label: 'Ray queries on native GPUs' },
+    samples: [
+      { id: 'webgl2-path-tracer', title: 'Path-traced spheres', teaches: 'Glass, metal and soft shadows in one fragment shader, averaged over frames', api: 'WebGL2' },
+      { id: 'webgpu-path-tracer', title: 'Path-traced mesh', teaches: 'A compute shader walking a BVH of 9,600 triangles', api: 'WebGPU' },
+      { id: 'webgpu-ray-query-path-tracer', title: 'Ray queries', teaches: '1.2 million triangles, with the BVH built and searched by the GPU', api: 'WebGPU, native only' },
+      { id: 'webgpu-ray-query-boxes', title: 'Ray-traced boxes', teaches: 'Shadows and reflections of 1,500 moving boxes, in a scene rebuilt every frame', api: 'WebGPU, native only' },
     ],
   },
 ];
@@ -361,7 +372,7 @@ onBeforeUnmount(() => {
         <header class="section-head">
           <h2 id="samples-title">Samples, simplest first</h2>
           <p>
-            Twelve playground samples, each adding one idea to the last. Open one, change the code, and export it
+            Sixteen playground samples, each adding one idea to the last. Open one, change the code, and export it
             as an Angular, React, Vue, Svelte or Solid component.
           </p>
         </header>
@@ -370,8 +381,9 @@ onBeforeUnmount(() => {
           <div class="tier__label">
             <h3>{{ group.title }}</h3>
             <p>{{ group.blurb }}</p>
+            <a v-if="group.link" :href="group.link.href">{{ group.link.label }}</a>
           </div>
-          <ol class="tier__grid">
+          <ol class="tier__grid" :class="{ 'tier__grid--pair': group.samples.length % 2 === 0 }">
             <li v-for="s in group.samples" :key="s.id">
               <a class="sample" :href="`/canvas-playground/?example=${s.id}`">
                 <img :src="`/samples/${s.id}.webp`" :alt="`${s.title} sample output`" loading="lazy" width="720" height="401" />
@@ -831,6 +843,19 @@ h3 {
   line-height: 1.55;
 }
 
+.tier__label a {
+  display: inline-block;
+  margin-top: 0.6rem;
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tier__label a:hover {
+  text-decoration: underline;
+}
+
 .tier__grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -838,6 +863,10 @@ h3 {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.tier__grid--pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .tier__grid li {

@@ -253,6 +253,13 @@ To interpolate vertex normals instead, bind the vertex and index buffers as stor
 
 [`tools/demo/canvas/webgpu/rayQuery.ts`](https://github.com/NativeScript/canvas/blob/master/tools/demo/canvas/webgpu/rayQuery.ts) renders the scene above: a compute pass traces primary rays, shadow rays and a floor reflection into a storage texture, and a render pass draws it to the canvas. It rebuilds the TLAS every frame as the cubes move.
 
+The playground has two more, which you can export into an app:
+
+- [Path tracer](/canvas-playground/?example=webgpu-ray-query-path-tracer): 13 instances of one mesh, 1.2 million triangles in all, with metal, glass and soft shadows.
+- [Ray-traced boxes](/canvas-playground/?example=webgpu-ray-query-boxes): shadows and reflections of 1,500 moving boxes, with the TLAS rebuilt every frame.
+
+Browsers have no ray queries, so there they show a picture. For a version that runs everywhere, see the [path tracer that walks its own BVH](/canvas-playground/?example=webgpu-path-tracer).
+
 ## More guides
 
 - [WebGPU Recipes](/canvas/guides/webgpu-recipes)
