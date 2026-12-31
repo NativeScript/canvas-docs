@@ -17,6 +17,8 @@ The NativeScript canvas repository publishes more than the base Canvas package. 
 | [`@nativescript/canvas-rapier3d`](/plugins/canvas-rapier3d) | Rapier 3D physics, native, with the `@dimforge/rapier3d-compat` API |
 | [`@nativescript/canvas-rapier2d`](/plugins/canvas-rapier2d) | Rapier 2D physics, native, with the `@dimforge/rapier2d-compat` API |
 | [`@nativescript/canvas-jolt`](/plugins/canvas-jolt) | Jolt Physics, native, with the JoltPhysics.js API |
+| [`@nativescript/canvas-webxr`](/plugins/canvas-webxr) | The WebXR Device API: VR and AR sessions with WebGL or WebGPU |
+| [`@nativescript/canvas-draco`](/plugins/canvas-draco) | Draco mesh decoding and encoding, native, with the draco3d API |
 | [Framework adapters](/plugins/adapters) | Three.js, Pixi, Chart.js, Phaser, Phaser CE and Babylon.js |
 
 ## Upstream source

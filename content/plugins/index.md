@@ -13,6 +13,8 @@ These packages are published from the NativeScript/canvas monorepo. The 3.x pack
 - [@nativescript/canvas-polyfill](/plugins/canvas-polyfill): browser globals for web graphics code
 - [@nativescript/canvas-media](/plugins/canvas-media): video and audio views that also act as frame sources
 - [@nativescript/canvas-gamepad](/plugins/canvas-gamepad): the Gamepad API for game controllers
+- [@nativescript/canvas-webxr](/plugins/canvas-webxr): the WebXR Device API for VR and AR
+- [@nativescript/canvas-draco](/plugins/canvas-draco): Draco mesh compression for Three.js, Babylon.js, PlayCanvas and the draco3d API
 
 ## Physics
 
